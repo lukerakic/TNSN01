@@ -5,54 +5,84 @@
 #define left_forward 10
 #define left_backward 11
 
-const int motorSpeed = 200;  // 0-255
+#define left_enc_a 2      // interrupt-capable on Leonardo
+#define right_enc_a 7     // interrupt-capable on Leonardo
+
+const int motorSpeed = 200;             // 0-255
+const unsigned long debounceMs = 30;
+const float countsPerRev = 960.0;       // verify by turning the wheel one full turn by hand
+const float wheelDiameterMm = 65.0;     // change to your wheel
 
 enum Direction { STOPPED, FORWARD, BACKWARD };
 Direction currentDir = STOPPED;
+Direction candidateDir = STOPPED;
+unsigned long lastChangeTime = 0;
+
+volatile long leftCount = 0;
+volatile long rightCount = 0;
+volatile int8_t dirSign = 1;            // +1 forward, -1 backward
+
+void leftISR()  { leftCount  += dirSign; }
+void rightISR() { rightCount += dirSign; }
 
 void setup() {
-  // put your setup code here, to run once:
-    Serial.begin(9600);
-    Serial.println("Starting");
-    pinMode(LED_BUILTIN, OUTPUT); 
-    pinMode(forward_pin, INPUT_PULLUP); // pull up resistor so wire to ground
-    pinMode(backward_pin, INPUT_PULLUP); // pull up resistor so wire to ground
-    pinMode(right_forward, OUTPUT);
-    pinMode(left_forward, OUTPUT);
-    pinMode(right_backward, OUTPUT);
-    pinMode(left_backward, OUTPUT);
-    setDirection(STOPPED);
-    
-    digitalWrite(LED_BUILTIN, LOW);
-    
+  Serial.begin(9600);
 
+  pinMode(forward_pin, INPUT_PULLUP);
+  pinMode(backward_pin, INPUT_PULLUP);
+  pinMode(right_forward, OUTPUT);
+  pinMode(left_forward, OUTPUT);
+  pinMode(right_backward, OUTPUT);
+  pinMode(left_backward, OUTPUT);
+
+  pinMode(left_enc_a, INPUT_PULLUP);
+  pinMode(right_enc_a, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(left_enc_a), leftISR, RISING);
+  attachInterrupt(digitalPinToInterrupt(right_enc_a), rightISR, RISING);
+
+  setDirection(STOPPED);
 }
 
 void loop() {
-  // put your main code here, to run repeatedly:
-  int forward = digitalRead(forward_pin);
-  int backward = digitalRead(backward_pin);
+  bool forward = (digitalRead(forward_pin) == LOW);
+  bool backward = (digitalRead(backward_pin) == LOW);
 
-  //Serial.println(go);
   Direction newDir;
-  // Since it is a pull up resistor and button connected to ground
-  // LOW means its active/selected and HIGH when not selected
-  if (forward == LOW && backward == HIGH) {
-    newDir = FORWARD;
-  } else if (backward == LOW && forward == HIGH) {
-    newDir = BACKWARD;
-  } else {
-    newDir = STOPPED;  // neither high, or both high (conflicting)
+  if (forward && !backward) newDir = FORWARD;
+  else if (backward && !forward) newDir = BACKWARD;
+  else newDir = STOPPED;
+
+  if (newDir != candidateDir) {
+    candidateDir = newDir;
+    lastChangeTime = millis();
+  }
+  if (candidateDir != currentDir && millis() - lastChangeTime >= debounceMs) {
+    setDirection(candidateDir);
+    currentDir = candidateDir;
   }
 
-  // Only act when the direction changes
-  if (newDir != currentDir) {
-    setDirection(newDir);
-    currentDir = newDir;
+  // Print distances twice a second
+  static unsigned long lastPrint = 0;
+  if (millis() - lastPrint >= 500) {
+    lastPrint = millis();
+    Serial.print("Left mm: ");
+    Serial.print(getDistanceMm(leftCount));
+    Serial.print("   Right mm: ");
+    Serial.println(getDistanceMm(rightCount));
   }
 }
+
+float getDistanceMm(volatile long &count) {
+  noInterrupts();
+  long c = count;      // copy safely while interrupts are off
+  interrupts();
+  return c / countsPerRev * PI * wheelDiameterMm;
+}
+
 void setDirection(Direction dir) {
-  // Turn everything off first so both directions are never active together
+  if (dir == FORWARD) dirSign = 1;       // set before motors move
+  if (dir == BACKWARD) dirSign = -1;     // STOPPED keeps the last sign
+
   analogWrite(right_forward, 0);
   analogWrite(left_forward, 0);
   analogWrite(right_backward, 0);

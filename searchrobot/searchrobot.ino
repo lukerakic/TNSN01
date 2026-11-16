@@ -1,3 +1,6 @@
+
+#include "linesensor.h"
+
 #define forward_pin 12
 #define backward_pin 8
 #define right_forward 6
@@ -27,6 +30,10 @@ void rightISR() { rightCount += dirSign; }
 
 void setup() {
   Serial.begin(9600);
+  Serial.println("Doing setup!");
+
+  linesensor_init();
+  linesensor_calibrate(250);
 
   pinMode(forward_pin, INPUT_PULLUP);
   pinMode(backward_pin, INPUT_PULLUP);
@@ -41,6 +48,7 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(right_enc_a), rightISR, RISING);
 
   setDirection(STOPPED);
+  Serial.println("Done with setup!");
 }
 
 void loop() {
@@ -68,7 +76,10 @@ void loop() {
     Serial.print("Left mm: ");
     Serial.print(getDistanceMm(leftCount));
     Serial.print("   Right mm: ");
-    Serial.println(getDistanceMm(rightCount));
+    Serial.print(getDistanceMm(rightCount));
+    float angle = linesensor_read_angle();
+    Serial.print("  Angle degree: ");
+    Serial.println(angle);
   }
 }
 

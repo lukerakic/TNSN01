@@ -1,3 +1,8 @@
 #pragma once
 #include <Arduino.h>
-void read_line_sensor(uint16_t* line_sensor_output);
+
+#define LINESENSOR_MAX_STEER_DEG  30.0f
+
+void  linesensor_init(void);
+void  linesensor_calibrate(unsigned int iters); 
+float linesensor_read_angle(void); 

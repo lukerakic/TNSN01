@@ -1,24 +1,25 @@
 #pragma once
 #include <Arduino.h>
 
-#define input_go_forward 12
-#define input_go_backward 8
-#define output_right_go_forward 6
-#define output_right_go_backward 9
-#define output_left_go_forward 10
-#define output_left_go_backward 11
+#define OUTPUT_PIN_RIGHT_GO_FORWARD 6
+#define OUTPUT_PIN_RIGHT_GO_BACKWARD 9
+#define OUTPUT_PIN_LEFT_GO_FORWARD 10
+#define OUTPUT_PIN_LEFT_GO_BACKWARD 11
 
-#define input_left_is_driving 2      // interrupt-capable on Leonardo
-#define input_right_is_driving 7     // interrupt-capable on Leonardo
+#define INPUT_PIN_LEFT_IS_DRIVING 2      // interrupt-capable on Leonardo
+#define INPUT_PIN_RIGHT_IS_DRIVING 7     // interrupt-capable on Leonardo
 
-const int maxMotorSpeed = 200;             // 0-255
+struct odometry_t {
+    float leftMotorDistanceCountMilliMeter; 
+    float rightMotorDistanceCountMilliMeter;
+};
+
+const int maxMotorSpeed = 255;             // 0-255
 const float countsPerRev = 960.0;       // verify by turning the wheel one full turn by hand
 const float wheelDiameterMm = 65.0;     // change to your wheel 
 
-void leftISR();
+odometry_t driveGetOdometry(void);
 
-void rightISR();
+void driveUpdateMotorSpeed(uint8_t controlSignalToMotorSpeedAdjustment);
 
-float getDistanceMm(volatile long &count);
-
-void setDirection(Direction dir);
+void driveInit(void);

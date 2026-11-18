@@ -5,58 +5,67 @@ volatile long leftCount = 0;
 volatile long rightCount = 0;
 volatile int8_t dirSignLeft = 1;            // +1 forward, -1 backward
 volatile int8_t dirSignRight = 1;
-volatile int8_t motorSpeedLeft = 0;
-volatile int8_t motorSpeedRight = 0;
+volatile uint8_t motorSpeedLeft = 0;
+volatile uint8_t motorSpeedRight = 0;
 
 void leftISR()  { leftCount  += dirSignLeft; }
 void rightISR() { rightCount += dirSignRight; }
 
-float getDistanceMm(volatile long &count) {
+odometry_t driveGetOdometry(void) {
   noInterrupts();
-  long c = count;      // copy safely while interrupts are off
+  long leftCountCopy = leftCount;      // copy safely while interrupts are off
+  long rightCountCopy = rightCount;  
   interrupts();
-  return c / countsPerRev * PI * wheelDiameterMm;
+  
+  float leftMotorDistanceCountMilliMeter =  leftCountCopy / countsPerRev * PI * wheelDiameterMm;
+  float rightMotorDistanceCountMilliMeter =  rightCountCopy / countsPerRev * PI * wheelDiameterMm;
+  
+  odometry_t odometry = {leftMotorDistanceCountMilliMeter, rightMotorDistanceCountMilliMeter};
+
+  return odometry;
 }
 
-void setMotorSpeeds(int8_t newMotorSpeedLeft, int8_t newMotorSpeedRight, int8_t newDirSignLeft, int8_t newDirSignRight) {
+
+void setMotorSpeeds(uint8_t newMotorSpeedLeft, uint8_t newMotorSpeedRight, int8_t newDirSignLeft = dirSignLeft, int8_t newDirSignRight = dirSignRight) {
   dirSignLeft = newDirSignLeft;
   dirSignRight = newDirSignRight;
   motorSpeedLeft = newMotorSpeedLeft;
   motorSpeedRight = newMotorSpeedRight;
   
-  analogWrite(output_right_go_forward,0)
-  analogWrite(output_right_go_backward,0)
-  analogWrite(output_left_go_backward,0)
-  analogWrite(output_left_go_forward,0)
-
-  if ( newDirSignRight > 0 )
-    analogWrite(output_right_go_forward,motorSpeedRight);
-  else
-    analogWrite(output_right_go_backward,motorSpeedRight);
-
-  if ( newDirSignLeft > 0 )
-    analogWrite(output_left_go_forward,motorSpeedLeft)
-  else
-    analogWrite(output_left_go_backward,motorSpeedRight)
-}
-
-void readIfShouldUpdateMotorSpeeds(void){
-  bool is_forward = (digitalRead(forward_pin) == LOW);
-  bool is_backward = (digitalRead(backward_pin) == LOW);
-
-  Direction newDir;
-  if (is_forward && !is_backward) newDir = FORWARD;
-  else if (is_backward && !is_forward) newDir = BACKWARD;
-  else newDir = STOPPED;
-
-  if (newDir != candidateDir) {
-    candidateDir = newDir;
-    lastChangeTime = millis();
+  analogWrite(OUTPUT_PIN_RIGHT_GO_FORWARD,0);
+  analogWrite(OUTPUT_PIN_RIGHT_GO_BACKWARD,0);
+  analogWrite(OUTPUT_PIN_LEFT_GO_FORWARD,0);
+  analogWrite(OUTPUT_PIN_LEFT_GO_BACKWARD,0);
+  
+  if ( newDirSignRight > 0 ) {
+    analogWrite(OUTPUT_PIN_RIGHT_GO_FORWARD,motorSpeedRight);
+  } else {
+    analogWrite(OUTPUT_PIN_RIGHT_GO_BACKWARD,motorSpeedRight);
   }
-  if (candidateDir != currentDir && millis() - lastChangeTime >= debounceMs) {
-    setDirection(candidateDir);
-    currentDir = candidateDir;
+  
+  if ( newDirSignLeft > 0 ) {
+    analogWrite(OUTPUT_PIN_LEFT_GO_FORWARD,motorSpeedLeft);
+  } else {
+    analogWrite(OUTPUT_PIN_LEFT_GO_BACKWARD,motorSpeedRight);
   }
 }
 
-void 
+void driveInit(void){ 
+  pinMode(OUTPUT_PIN_RIGHT_GO_FORWARD, OUTPUT);
+  pinMode(OUTPUT_PIN_RIGHT_GO_BACKWARD, OUTPUT);
+  pinMode(OUTPUT_PIN_LEFT_GO_FORWARD, OUTPUT);
+  pinMode(OUTPUT_PIN_LEFT_GO_BACKWARD, OUTPUT);
+  
+  pinMode(INPUT_PIN_LEFT_IS_DRIVING, INPUT_PULLUP);
+  pinMode(INPUT_PIN_RIGHT_IS_DRIVING, INPUT_PULLUP);
+  
+  attachInterrupt(digitalPinToInterrupt(INPUT_PIN_LEFT_IS_DRIVING), leftISR, RISING);
+  attachInterrupt(digitalPinToInterrupt(INPUT_PIN_RIGHT_IS_DRIVING), rightISR, RISING);
+}
+
+void driveUpdateMotorSpeed(uint8_t controlSignalToMotorSpeedAdjustment){
+  uint8_t newMotorSpeedLeft = motorSpeedLeft + controlSignalToMotorSpeedAdjustment; //maybe flip signs here depending on real-world test (how the light sensors and drive are connected)
+  uint8_t newMotorSpeedRight = motorSpeedRight - controlSignalToMotorSpeedAdjustment;
+
+  setMotorSpeeds(newMotorSpeedLeft, newMotorSpeedRight);
+}

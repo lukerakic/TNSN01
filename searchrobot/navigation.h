@@ -2,11 +2,22 @@
 #define NAVIGATION_H
  
 #include <Arduino.h>
- 
 
-void navigationReset(void);
+enum class NAVIGATION_STATE
+{
+  FOLLOWING,
+  TURNING,
+  RECOVERING,
+  STOPPED
+};
+
+const char* navigationStateName(NAVIGATION_STATE state);
+
+void navigationReset();
  
-void navigationUpdate(void);
+void navigationUpdate();
+
+NAVIGATION_STATE navigationGetState();
  
 #endif
  

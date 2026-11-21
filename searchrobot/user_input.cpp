@@ -1,33 +1,34 @@
 #include "user_input.h"
 
-static bool driveToggle = false;
-static bool calibrateToggle = false;
+static INPUT_STATE state;
 
-void userInputDriveTogglePoll(void){
+const char* userInputStateName(INPUT_STATE state) {
+  switch (state) {
+    case INPUT_STATE::NAVIGATING:  return "NAVIGATING";
+    case INPUT_STATE::CALIBRATING: return "CALIBRATING";
+    case INPUT_STATE::STOPPED:     return "STOPPED";
+  }
+  return "UNKNOWN";
+}
+
+INPUT_STATE userInputGetStatus(){
+    return state;
+}
+
+void userInputSetStatus(){
     if (digitalRead(INPUT_PIN_TOGGLE_DRIVE) == LOW) {
-        driveToggle = true;
+        state = INPUT_STATE::NAVIGATING;
+    } else if (digitalRead(INPUT_PIN_TOGGLE_CALIBRATE) == LOW) {
+        state = INPUT_STATE::CALIBRATING;
     } else {
-        driveToggle = false;
+        state = INPUT_STATE::STOPPED;
     }
 }
 
-void userInputCalibrateToggle(void){
-    if (digitalRead(INPUT_PIN_TOGGLE_CALIBRATE) == LOW) {
-        calibrateToggle = true;
-    } else {
-        calibrateToggle = false;
-    }
-}
-
-void userInputSetStatus(void){
-    userInputDriveTogglePoll();
-    userInputCalibrateToggle();
-}
-
-void userInputInit(void){
+void userInputInit(){
     pinMode(INPUT_PIN_TOGGLE_DRIVE, INPUT_PULLUP);
     pinMode(INPUT_PIN_TOGGLE_CALIBRATE, INPUT_PULLUP);
 
-    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_DRIVE), userInputDriveTogglePoll, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_CALIBRATE), userInputCalibrateToggle, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_DRIVE), userInputSetStatus, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_CALIBRATE), userInputSetStatus, CHANGE);
 }

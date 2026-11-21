@@ -4,16 +4,15 @@
 #include <Arduino.h>
 
 
-void linesensorInit(void);
- 
+void linesensorInit();
 
-void linesensorCalibrate(void);
+void linesensorCalibrate();
 
-void linesensorUpdate(void);
+void linesensorUpdate();
 
-uint16_t linesensorGetPosition(void);
+uint16_t linesensorGetPosition();
 
-float linesensorGetError(void);
+float linesensorGetError();
  
 #endif
  

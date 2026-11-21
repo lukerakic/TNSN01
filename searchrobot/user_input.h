@@ -4,9 +4,16 @@
 #define INPUT_PIN_TOGGLE_DRIVE 8
 #define INPUT_PIN_TOGGLE_CALIBRATE 12
 
-extern bool driveToggle;
-extern bool calibrateToggle;
+enum class INPUT_STATE{
+    NAVIGATING,
+    CALIBRATING,
+    STOPPED,
+};
 
-void userInputSetStatus(void);
+const char* userInputStateName(INPUT_STATE state);
 
-void userInputInit(void);
+INPUT_STATE userInputGetStatus();
+
+void userInputSetStatus();
+
+void userInputInit();

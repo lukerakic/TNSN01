@@ -22,17 +22,15 @@ struct speed_t {
 };
 
 const uint8_t MAX_MOTOR_SPEED = 50;             // 0-255
-const float COUNTS_PER_REV = 960.0;       // verify by turning the wheel one full turn by hand
-const float WHEEL_DIMATER_MM = 65.0;     // change to your wheel 
 
-odometry_t driveGetOdometry(void);
+odometry_t driveGetOdometry();
 
-speed_t driveGetMotorSpeed(void);
+speed_t driveGetMotorSpeed();
 
-void driveUpdate(void);
+void driveUpdate();
 
 void driveSetSteering(int8_t controlSignalToMotorSpeedAdjustment);
 
 void driveSetBaseSpeed(uint8_t);
 
-void driveInit(void);
+void driveInit();

@@ -1,9 +1,12 @@
 #include "drive.h"
 
+const float COUNTS_PER_REV = 960.0f;
+const float WHEEL_DIMATER_MM = 65.0f;
+
 unsigned long lastChangeTime = 0;
 volatile long leftCount = 0;
 volatile long rightCount = 0;
-volatile int8_t dirSignLeft = 1;            // +1 forward, -1 backward
+volatile int8_t dirSignLeft = 1;
 volatile int8_t dirSignRight = 1;
 uint8_t motorSpeedLeft = 0;
 uint8_t motorSpeedRight = 0;
@@ -13,9 +16,9 @@ int8_t motorSteeringAdjustmentValue = 0;
 void leftISR()  { leftCount  += dirSignLeft; }
 void rightISR() { rightCount += dirSignRight; }
 
-odometry_t driveGetOdometry(void) {
+odometry_t driveGetOdometry() {
   noInterrupts();
-  long leftCountCopy = leftCount;      // copy safely while interrupts are off
+  long leftCountCopy = leftCount;
   long rightCountCopy = rightCount;  
   interrupts();
   
@@ -27,15 +30,16 @@ odometry_t driveGetOdometry(void) {
   return odometry;
 }
 
-speed_t driveGetMotorSpeed(void) {
+speed_t driveGetMotorSpeed() {
   
   speed_t speed = {motorSpeedLeft, motorSpeedRight, baseMotorSpeed, motorSteeringAdjustmentValue};
 
   return speed;
 }
 
-void driveUpdate(void) {
-  motorSpeedLeft = constrain(baseMotorSpeed - motorSteeringAdjustmentValue, 0, 255); //maybe flip signs here depending on real-world test (how the light sensors and drive are connected)
+void driveUpdate() {
+  //TODO: make so that steeringValue is uint8_t and how this is translated to left/right speed is more sophisticated, so that one wheel always stays at max speed, and diff over 255 goes to negative on the other wheel. Maybe even that one wheel switches direction to compensate.
+  motorSpeedLeft = constrain(baseMotorSpeed - motorSteeringAdjustmentValue, 0, 255);
   motorSpeedRight = constrain(baseMotorSpeed + motorSteeringAdjustmentValue, 0, 255);
   
   analogWrite(OUTPUT_PIN_RIGHT_GO_FORWARD,0);
@@ -56,7 +60,7 @@ void driveUpdate(void) {
   }
 }
 
-void driveInit(void){ 
+void driveInit(){ 
   pinMode(OUTPUT_PIN_RIGHT_GO_FORWARD, OUTPUT);
   pinMode(OUTPUT_PIN_RIGHT_GO_BACKWARD, OUTPUT);
   pinMode(OUTPUT_PIN_LEFT_GO_FORWARD, OUTPUT);

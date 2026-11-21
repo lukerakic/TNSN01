@@ -8,24 +8,23 @@ static QTRSensors qtr;
 static uint16_t sensorValues[SENSOR_COUNT];
 static uint16_t position = 0;
 
-void linesensorInit(void) {
+void linesensorInit() {
   qtr.setTypeAnalog();
   qtr.setSensorPins((const uint8_t[]){A5, A4, A3, A2, A1, A0}, SENSOR_COUNT);
 }
 
-void linesensorCalibrate(void) {
+void linesensorCalibrate() {
   qtr.calibrate();
 }
 
-void linesensorUpdate(void) {
+void linesensorUpdate() {
   position = qtr.readLineBlack(sensorValues);
 }
 
-uint16_t linesensorGetPosition(void) {
+uint16_t linesensorGetPosition() {
   return position;
 }
 
-float linesensorGetError(void) {
+float linesensorGetError() {
   return ((float)position - CENTER_POSITION) / CENTER_POSITION;
 }
-

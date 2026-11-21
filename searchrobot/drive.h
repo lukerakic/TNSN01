@@ -21,7 +21,7 @@ struct speed_t {
     int8_t motorSteeringAdjustmentValue;
 };
 
-const uint8_t MAX_MOTOR_SPEED = 200;             // 0-255
+const uint8_t MAX_MOTOR_SPEED = 50;             // 0-255
 const float COUNTS_PER_REV = 960.0;       // verify by turning the wheel one full turn by hand
 const float WHEEL_DIMATER_MM = 65.0;     // change to your wheel 
 

@@ -6,6 +6,7 @@
 
 static unsigned long currentTime = 0;
 static unsigned long lastPrint = 0;
+static bool wasDriving = false;
 
 const bool DEBUG = true;
 
@@ -23,7 +24,35 @@ void debugSerialPrintLn(const T &value){
   }
 }
 
+static const unsigned long PRINT_INTERVAL_MS = 50;
 
+void printTelemetry(void) {
+  odometry_t odometry = driveGetOdometry();
+  speed_t speed = driveGetMotorSpeed();
+
+  Serial.print("Time ms: ");
+  Serial.print(currentTime);
+  Serial.print("   driveToggle: ");
+  Serial.print(driveToggle);
+  Serial.print("   calibrateToggle: ");
+  Serial.print(calibrateToggle);
+  Serial.print("   Left mm: ");
+  Serial.print(odometry.leftMotorDistanceCountMilliMeter);
+  Serial.print("   Right mm: ");
+  Serial.print(odometry.rightMotorDistanceCountMilliMeter);
+  Serial.print("   position: ");
+  Serial.print(linesensorGetPosition());
+  Serial.print("   error: ");
+  Serial.print(linesensorGetError(), 3);
+  Serial.print("   motorSpeedLeft: ");
+  Serial.print(speed.motorSpeedLeft);
+  Serial.print("   motorSpeedRight: ");
+  Serial.print(speed.motorSpeedRight);
+  Serial.print("   baseMotorSpeed: ");
+  Serial.print(speed.baseMotorSpeed);
+  Serial.print("   steering: ");
+  Serial.println(speed.motorSteeringAdjustmentValue);
+}
 
 void setup() {
   Serial.begin(9600);
@@ -39,48 +68,25 @@ void setup() {
 }
 
 void loop() {
-  
   userInputSetStatus();
-  driveUpdate();
+  linesensorUpdate();
 
   if (driveToggle) {
+    if (!wasDriving) navigationReset();
     driveSetBaseSpeed(MAX_MOTOR_SPEED);
     navigationUpdate();
   } else if (calibrateToggle) {
-    linesensorCalibrate(250);
+    driveSetBaseSpeed(0);
+    driveSetSteering(0);
+    linesensorCalibrate();
   } else {
     driveSetBaseSpeed(0);
     driveSetSteering(0);
   }
-  // Print distances twice a second
-  if (DEBUG) {
-    currentTime = millis();
-    debugSerialPrint("Time ms: ");
-    debugSerialPrint(currentTime);
-    debugSerialPrint("   driveToggle: ");
-    debugSerialPrint(driveToggle);
-    debugSerialPrint("   calibrateToggle: ");
-    debugSerialPrint(calibrateToggle);
+  wasDriving = driveToggle;
 
-    odometry_t odometry = driveGetOdometry();
-    debugSerialPrint("   Left mm: ");
-    debugSerialPrint(odometry.leftMotorDistanceCountMilliMeter);
-    debugSerialPrint("   Right mm: ");
-    debugSerialPrint(odometry.rightMotorDistanceCountMilliMeter);
-
-    float linesensorControlSignal = linesensorReadControlSignal();
-    debugSerialPrint("   lineSensorControlSignal: ");
-    debugSerialPrint(linesensorControlSignal);
-
-    speed_t speed = driveGetMotorSpeed();
-    debugSerialPrint("   motorSpeedLeft: ");
-    debugSerialPrint(speed.motorSpeedLeft);
-    debugSerialPrint("   motorSpeedRight: ");
-    debugSerialPrint(speed.motorSpeedRight);
-    debugSerialPrint("   baseMotorSpeed: ");
-    debugSerialPrint(speed.baseMotorSpeed);
-    debugSerialPrint("   motorSteeringAdjustmentValue: ");
-    debugSerialPrintLn(speed.motorSteeringAdjustmentValue);
-  }
+  driveUpdate();
+  
+  printTelemetry();
 }
 

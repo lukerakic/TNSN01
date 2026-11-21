@@ -14,12 +14,25 @@ struct odometry_t {
     float rightMotorDistanceCountMilliMeter;
 };
 
-const int maxMotorSpeed = 255;             // 0-255
-const float countsPerRev = 960.0;       // verify by turning the wheel one full turn by hand
-const float wheelDiameterMm = 65.0;     // change to your wheel 
+struct speed_t {
+    uint8_t motorSpeedLeft;
+    uint8_t motorSpeedRight;
+    uint8_t baseMotorSpeed;
+    int8_t motorSteeringAdjustmentValue;
+};
+
+const uint8_t MAX_MOTOR_SPEED = 200;             // 0-255
+const float COUNTS_PER_REV = 960.0;       // verify by turning the wheel one full turn by hand
+const float WHEEL_DIMATER_MM = 65.0;     // change to your wheel 
 
 odometry_t driveGetOdometry(void);
 
-void driveUpdateMotorSpeed(uint8_t controlSignalToMotorSpeedAdjustment);
+speed_t driveGetMotorSpeed(void);
+
+void driveUpdate(void);
+
+void driveSetSteering(int8_t controlSignalToMotorSpeedAdjustment);
+
+void driveSetBaseSpeed(uint8_t);
 
 void driveInit(void);

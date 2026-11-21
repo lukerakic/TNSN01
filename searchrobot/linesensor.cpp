@@ -7,8 +7,8 @@ static float position;
 static float error;
 static float lastError;
 
-const float Kd;
-const float Kp;
+const float Kd = 1.0f;
+const float Kp = 0.05f;
 
 void  linesensorInit(void){
   qtr.setTypeAnalog();
@@ -17,16 +17,23 @@ void  linesensorInit(void){
 
 
 void  linesensorCalibrate(unsigned int iters){
-  for (uint8_t i = 0; i < iters; i++)
+  qtr.calibrate();
+  /* for (uint8_t i = 0; i < iters; i++)
   {
     qtr.calibrate();
-    delay(20);
-  }
+    Serial.print("Time ms: ");
+    Serial.print(millis());
+    Serial.print(" ");
+    Serial.print(i);
+    Serial.print(" out of ");
+    Serial.println(iters);
+  } */
 }
-
 
 float linesensorReadControlSignal(void){
   position = (float) qtr.readLineBlack(linesensorOutputRaw);
+  /* Serial.print("position: ");
+  Serial.println(position); */
   error = position - 2500.0f; //2500 är om linjen är i mitten, se https://pololu.github.io/qtr-sensors-arduino/class_q_t_r_sensors.html#a8f2a5239ae547928284c5f81cd7ec89c
 
   float controlSignal = Kp * error + Kd * (error - lastError);

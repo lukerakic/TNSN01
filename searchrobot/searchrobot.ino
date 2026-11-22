@@ -1,10 +1,10 @@
 
-#include "linesensor.h"
-#include "drive.h"
-#include "user_input.h"
-#include "navigation.h"
+#include "src/sensor/linesensor.h"
+#include "src/drive/"
+#include "src/input/"
+#include "src/navigation/navigation.h"
 
-const bool DEBUG = true;
+const bool DEBUG = false;
 
 template <typename T>
 void debugSerialPrint(const T &value){

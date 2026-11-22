@@ -7,6 +7,7 @@ enum class NAVIGATION_STATE
 {
   FOLLOWING,
   TURNING,
+  EXPLORING,
   RECOVERING,
   STOPPED
 };
@@ -20,4 +21,3 @@ void navigationUpdate();
 NAVIGATION_STATE navigationGetState();
  
 #endif
- 

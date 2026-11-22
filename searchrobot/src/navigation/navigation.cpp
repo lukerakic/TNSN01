@@ -1,20 +1,19 @@
-#include "navigation.h"
-#include "linesensor.h"
-#include "drive.h"
+#include "src/navigation/navigation.h"
+#include "src/sensor/linesensor.h"
+#include "src/drive/drive.h"
+#include "src/utils/state.h"
 
-
-static const float KP = 1.0f;
-static const float KD = 0.00f;
-static const float D_FILTER = 0.3f;
-const float COUNTS_PER_REV = 960.0;
-const float WHEEL_DIMATER_MM = 65.0;
-static const float MAX_STEERING = 127.0f;
-static const unsigned long MIN_UPDATE_INTERVAL_US = 5000;
+#define COUNTS_PER_REV 960.0;
+#define WHEEL_DIMATER_MM 65.0;
+#define MAX_STEERING 127.0f;
+#define MIN_UPDATE_INTERVAL_US 5000;
+#define KP 1.0f;
+#define KD 0.00f;
+#define D_FILTER 0.3f;
  
 static float lastError = 0.0f;
 static float filteredDerivative = 0.0f;
 static unsigned long lastUpdateUs = 0;
-static NAVIGATION_STATE state = NAVIGATION_STATE::STOPPED;
  
 void navigationReset() {
   lastError = linesensorGetError();
@@ -48,12 +47,12 @@ void doActionStopped(){
 }
 
 void navigationUpdate() {
-  switch (state)
+  switch (stateGetState())
   {
-  case NAVIGATION_STATE::FOLLOWING:
+  case STATE::FOLLOWING:
     doActionFollowing();
     break;
-  case NAVIGATION_STATE::STOPPED:
+  case STATE::STOPPED:
     navigationReset();
     break;
   default:
@@ -63,15 +62,5 @@ void navigationUpdate() {
 
 NAVIGATION_STATE navigationGetState(){
   return state;
-}
-
-const char* navigationStateName(NAVIGATION_STATE state) {
-  switch (state) {
-    case NAVIGATION_STATE::FOLLOWING:  return "FOLLOWING";
-    case NAVIGATION_STATE::TURNING:    return "TURNING";
-    case NAVIGATION_STATE::RECOVERING: return "RECOVERING";
-    case NAVIGATION_STATE::STOPPED:    return "STOPPED";
-  }
-  return "UNKNOWN";
 }
  

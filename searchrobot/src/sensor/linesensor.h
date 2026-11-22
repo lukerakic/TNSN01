@@ -3,6 +3,18 @@
  
 #include <Arduino.h>
 
+enum class LINE_FEATURE{
+    LINE,
+    LEFT_TURN,
+    RIGHT_TURN,
+    LEFT_T,
+    RIGHT_T,
+    STRAIGHT_T,
+    CROSSING,
+    LINE_END,
+    MISSING,
+    UNKNOWN,
+};
 
 void linesensorInit();
 

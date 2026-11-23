@@ -1,10 +1,7 @@
-#ifndef NAVIGATION_H
-#define NAVIGATION_H
- 
+#pragma once
+#include "../utils/state.h"
 #include <Arduino.h>
 
 void navigationReset();
  
-void navigationUpdate();
- 
-#endif
+void doNavigationRoutine(STATE state);

@@ -1,5 +1,5 @@
-#include "src/input/user_input.h"
-#include "src/utils/state.h"
+#include "user_input.h"
+#include "../utils/state.h"
 
 void userInputSetStatus(){
     if (digitalRead(INPUT_PIN_TOGGLE_DRIVE) == LOW) {

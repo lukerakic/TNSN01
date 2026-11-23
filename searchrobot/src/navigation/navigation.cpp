@@ -1,15 +1,15 @@
-#include "src/navigation/navigation.h"
-#include "src/sensor/linesensor.h"
-#include "src/drive/drive.h"
-#include "src/utils/state.h"
+#include "navigation.h"
+#include "../sensor/linesensor.h"
+#include "../drive/drive.h"
+#include "../utils/state.h"
 
-#define COUNTS_PER_REV 960.0;
-#define WHEEL_DIMATER_MM 65.0;
-#define MAX_STEERING 127.0f;
-#define MIN_UPDATE_INTERVAL_US 5000;
-#define KP 1.0f;
-#define KD 0.00f;
-#define D_FILTER 0.3f;
+#define COUNTS_PER_REV 960.0  
+#define WHEEL_DIMATER_MM 65.0
+#define MAX_STEERING 127.0f
+#define MIN_UPDATE_INTERVAL_US 5000
+#define KP 1.0f
+#define KD 0.00f
+#define D_FILTER 0.3f
  
 static float lastError = 0.0f;
 static float filteredDerivative = 0.0f;
@@ -22,7 +22,7 @@ void navigationReset() {
   driveSetSteering(0);
 }
  
-void doActionFollowing() {
+void doFollowingRoutine() {
   unsigned long now = micros();
   unsigned long elapsedUs = now - lastUpdateUs;
   if (elapsedUs < MIN_UPDATE_INTERVAL_US) {
@@ -41,16 +41,16 @@ void doActionFollowing() {
   driveSetSteering((int8_t)round(steering));
 }
 
-void doActionStopped(){
+void doStoppedRoutine(){
   navigationReset();
   driveSetBaseSpeed(0);
 }
 
-void navigationUpdate() {
-  switch (stateGetState())
+void doNavigationRoutine(STATE state) {
+  switch (state)
   {
   case STATE::FOLLOWING:
-    doActionFollowing();
+    doFollowingRoutine();
     break;
   case STATE::STOPPED:
     navigationReset();

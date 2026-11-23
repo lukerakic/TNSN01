@@ -1,8 +1,9 @@
 
 #include "src/sensor/linesensor.h"
-#include "src/drive/"
-#include "src/input/"
+#include "src/drive/drive.h"
+#include "src/input/user_input.h"
 #include "src/navigation/navigation.h"
+#include "src/utils/state.h"
 
 const bool DEBUG = false;
 
@@ -35,10 +36,8 @@ void printTelemetry(void) {
 
     Serial.print("Time ms: ");
     Serial.print(currentTime);
-    Serial.print("   INPUT_STATE: ");
-    Serial.print(userInputStateName(userInputGetStatus()));
-    Serial.print("   NAVIGATION_STATE: ");
-    Serial.print(navigationStateName(navigationGetState()));
+    Serial.print("   STATE: ");
+    Serial.print(stateStateToString(stateGetState()));
     Serial.print("   Left mm: ");
     Serial.print(odometry.leftMotorDistanceCountMilliMeter);
     Serial.print("   Right mm: ");
@@ -71,24 +70,25 @@ void setup() {
   Serial.println("Done with setup!");
 }
 
-void loop() {
-  userInputSetStatus();
-  linesensorUpdate();
-
-  switch (userInputGetStatus())
+void doStateRoutine(){
+  STATE currentState = stateGetState();
+  switch (currentState)
   {
-  case INPUT_STATE::CALIBRATING:
+  case STATE::CALIBRATING:
     driveSetBaseSpeed(0);
     driveSetSteering(0);
     linesensorCalibrate();
     break;
+    
+  case STATE::READY:
+  case STATE::FOLLOWING:
+  case STATE::RECOVERING:
+  case STATE::EXAMING:
+  case STATE::TURNING:
+      doNavigationRoutine(currentState);
+      break;
 
-  case INPUT_STATE::NAVIGATING:
-    driveSetBaseSpeed(MAX_MOTOR_SPEED);
-    navigationUpdate();
-    break;
-
-  case INPUT_STATE::STOPPED:
+  case STATE::STOPPED:
     navigationReset();
     driveSetBaseSpeed(0);
     break;
@@ -98,7 +98,14 @@ void loop() {
     driveSetBaseSpeed(0);
     break;
   }
+}
 
+void loop() {
+  userInputSetStatus();
+  linesensorUpdate();
+
+  doStateRoutine();
+  
   driveUpdate();
   
   if (DEBUG) {

@@ -1,6 +1,6 @@
 #include "linesensor.h"
-#include "ringbuffer.h"
-#include "linesensorevidencerow.h"
+#include "../utils/ringbuffer.h"
+#include "../sensor/linesensorevidencerow.h"
 #include <QTRSensors.h>
 
 #define BUFFER_SIZE 64

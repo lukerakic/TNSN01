@@ -27,6 +27,10 @@ public:
     return isDark(3) || isDark(2);
   }
 
+  bool anyIsDark(){
+    return isDark(5) || isDark(4) || isDark(3) || isDark(2) || isDark(1) || isDark(0);
+  }
+
   bool allIsLight(){
     return !isDark(5) && !isDark(4) && !isDark(3) && !isDark(2) && !isDark(1) && !isDark(0);
   }

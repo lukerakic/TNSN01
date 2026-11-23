@@ -1,0 +1,51 @@
+#pragma once
+#include <stdint.h>
+
+enum class DIRECTIONS : uint8_t{
+    NORTH,
+    EAST,
+    SOUTH,
+    WEST,
+};
+
+struct Coordinate{
+    uint8_t row;
+    uint8_t col;
+};
+
+class Cell {
+public:
+    constexpr Cell() : flags_(0), nextDirToExit_(DIRECTIONS::NORTH) {}
+ 
+    constexpr Cell(bool wallN, bool wallE, bool wallS, bool wallW,
+                   bool lineN, bool lineE, bool lineS, bool lineW,
+                   DIRECTIONS nextDirToExit)
+        : flags_(uint8_t((wallN << 0) | (wallE << 1) | (wallS << 2) | (wallW << 3) |
+                         (lineN << 4) | (lineE << 5) | (lineS << 6) | (lineW << 7))),
+          nextDirToExit_(nextDirToExit) {}
+ 
+    uint8_t flags() const { return flags_; }
+ 
+    bool hasWall(DIRECTIONS d) const { return flags_ & wallBit(d); }
+    bool hasLine(DIRECTIONS d) const { return flags_ & lineBit(d); }
+    void setWall(DIRECTIONS d, bool on = true) { setBit(wallBit(d), on); }
+    void setLine(DIRECTIONS d, bool on = true) { setBit(lineBit(d), on); }
+ 
+    DIRECTIONS nextDirToExit() const { return nextDirToExit_; }
+    void setNextDirToExit(DIRECTIONS d) { nextDirToExit_ = d; }
+ 
+    uint8_t walls() const { return flags_ & 0x0F; }   // all 4 wall bits
+    uint8_t lines() const { return flags_ >> 4; }     // all 4 line bits
+ 
+private:
+    uint8_t    flags_;          // bits 0-3: walls N,E,S,W | bits 4-7: lines N,E,S,W
+    DIRECTIONS nextDirToExit_;  // first step of the shortest route to the exit
+ 
+    static uint8_t wallBit(DIRECTIONS d) { return uint8_t(1u << static_cast<uint8_t>(d)); }
+    static uint8_t lineBit(DIRECTIONS d) { return uint8_t(1u << (static_cast<uint8_t>(d) + 4)); }
+ 
+    void setBit(uint8_t bit, bool on) {
+        if (on) flags_ |= bit;
+        else    flags_ &= uint8_t(~bit);
+    }
+};

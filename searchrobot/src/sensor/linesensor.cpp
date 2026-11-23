@@ -10,10 +10,20 @@
 #define SENSOR_COUNT 6
 #define CENTER_POSITION ((SENSOR_COUNT - 1) * 1000.0f / 2.0f)
 #define MINIMUM_CONSECUTIVE_ABNORMAL_ROWS 5
+#define KP 1.0f
+#define KI 0.0f
+#define KD 0.00f
+#define D_FILTER 0.3f
 
 static QTRSensors qtr;
 static uint16_t sensorValues[SENSOR_COUNT];
 static uint16_t position = 0;
+
+static float error = 0;
+static float lastError = 0; //helper to caluclate derivative
+static float integralError = 0;
+static float derivativeError = 0;
+
 static RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer;
 
 static float lastAverageOdometryWhenPushedToBuffer = 0;
@@ -41,6 +51,14 @@ void linesensorReset(){
 
 void linesensorCalibrate() {
   qtr.calibrate();
+}
+
+void linesensorUpdateControlSignals(long deltaTime){
+  position = qtr.readLineBlack(sensorValues);
+  lastError = error;
+  error = linesensorGetError();
+  integralError += error * deltaTime;
+  derivativeError = (error - lastError) / deltaTime;
 }
 
 LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState(){
@@ -74,6 +92,18 @@ uint16_t linesensorGetPosition() {
 
 float linesensorGetError() {
   return ((float)position - CENTER_POSITION) / CENTER_POSITION;
+}
+
+float linesensorGetControlSignal(){
+  return KP * error + KI * integralError + KD * derivativeError;
+}
+
+bool linesensorIsDetectingLine(){
+  bool linesensorIsDetectingLine = true;
+  for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ABNORMAL_ROWS; i++){ 
+    linesensorIsDetectingLine = linesensorIsDetectingLine && buffer.getElementAtIndexBeforeNewest(i).anyIsDark();
+  }
+  return linesensorIsDetectingLine;
 }
 
 bool lineSensorBufferRowIsAbnormalForStateFollowing(LineSensorBufferRow row){
@@ -181,12 +211,14 @@ void doLineSensorSubRoutine(STATE state){
   }
 }
 
-void doLineSensorRoutine(STATE state) {
+void doLineSensorRoutine(STATE state, long deltaTime) {
   if (state != lastState) {
     lastState = state;
     linesensorReset();
   }
-  position = qtr.readLineBlack(sensorValues);
+  
+  linesensorUpdateControlSignals(deltaTime);
+
   float currentAverageOdometry = driveGetAverageOdemetry();
 
   if (currentAverageOdometry - lastAverageOdometryWhenPushedToBuffer >= DISTANCE_BETWEEN_SCANS_MM){

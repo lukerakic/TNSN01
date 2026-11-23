@@ -15,5 +15,3 @@ STATE stateGetState();
 
 void stateSetState(STATE newState);
 
-char* stateStateToString(STATE state);
-

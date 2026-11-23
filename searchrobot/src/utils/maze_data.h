@@ -1,6 +1,7 @@
 #ifndef MAZE_DATA_H
 #define MAZE_DATA_H
 
+#pragma once
 #include <stdint.h>
 
 // Special neighbor codes

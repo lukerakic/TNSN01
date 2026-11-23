@@ -9,12 +9,12 @@
 #define INPUT_PIN_LEFT_IS_DRIVING 2      // interrupt-capable on Leonardo
 #define INPUT_PIN_RIGHT_IS_DRIVING 7     // interrupt-capable on Leonardo
 
-struct odometry_t {
+struct Odometry {
     float leftMotorDistanceCountMilliMeter; 
     float rightMotorDistanceCountMilliMeter;
 };
 
-struct speed_t {
+struct Speed {
     uint8_t motorSpeedLeft;
     uint8_t motorSpeedRight;
     uint8_t baseMotorSpeed;
@@ -23,9 +23,9 @@ struct speed_t {
 
 const uint8_t MAX_MOTOR_SPEED = 50;             // 0-255
 
-odometry_t driveGetOdometry();
+Odometry driveGetOdometry();
 
-speed_t driveGetMotorSpeed();
+Speed driveGetMotorSpeed();
 
 void driveUpdate();
 

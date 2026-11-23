@@ -31,8 +31,8 @@ void printTelemetry(void) {
 
   if (currentTime - lastPrint >= 500) {
     lastPrint = currentTime;
-    odometry_t odometry = driveGetOdometry();
-    speed_t speed = driveGetMotorSpeed();
+    Odometry odometry = driveGetOdometry();
+    Speed speed = driveGetMotorSpeed();
 
     Serial.print("Time ms: ");
     Serial.print(currentTime);

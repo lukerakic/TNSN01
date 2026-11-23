@@ -16,7 +16,7 @@ int8_t motorSteeringAdjustmentValue = 0;
 void leftISR()  { leftCount  += dirSignLeft; }
 void rightISR() { rightCount += dirSignRight; }
 
-odometry_t driveGetOdometry() {
+Odometry driveGetOdometry() {
   noInterrupts();
   long leftCountCopy = leftCount;
   long rightCountCopy = rightCount;  
@@ -25,14 +25,14 @@ odometry_t driveGetOdometry() {
   float leftMotorDistanceCountMilliMeter =  leftCountCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
   float rightMotorDistanceCountMilliMeter =  rightCountCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
   
-  odometry_t odometry = {leftMotorDistanceCountMilliMeter, rightMotorDistanceCountMilliMeter};
+  Odometry odometry = {leftMotorDistanceCountMilliMeter, rightMotorDistanceCountMilliMeter};
 
   return odometry;
 }
 
-speed_t driveGetMotorSpeed() {
+Speed driveGetMotorSpeed() {
   
-  speed_t speed = {motorSpeedLeft, motorSpeedRight, baseMotorSpeed, motorSteeringAdjustmentValue};
+  Speed speed = {motorSpeedLeft, motorSpeedRight, baseMotorSpeed, motorSteeringAdjustmentValue};
 
   return speed;
 }

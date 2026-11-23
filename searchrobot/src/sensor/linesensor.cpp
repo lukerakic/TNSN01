@@ -1,7 +1,7 @@
 
 #include "linesensor.h"
+#include "linesensorevidencerow.h"
 #include "../utils/ringbuffer.h"
-#include "../sensor/linesensorevidencerow.h"
 #include "../drive/drive.h"
 #include <QTRSensors.h>
 
@@ -41,6 +41,39 @@ void linesensorReset(){
 
 void linesensorCalibrate() {
   qtr.calibrate();
+}
+
+LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState(){
+  return linesensorFeatureDetectionState;
+}
+
+void linesensorSetFeatureDetectionStateToWatching(){
+  if (linesensorFeatureDetectionState == LINE_SENSOR_FEATURE_DETECTION_STATE::OFF){
+    linesensorReset();
+    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING;
+  }
+}
+
+void linesensorSetFeatureDetectionStateToOff(){
+  if (linesensorFeatureDetectionState == LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING){
+    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
+  }
+}
+
+LINE_FEATURE linesensorConsumeLineFeature(){
+  if (linesensorFeatureDetectionState != LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED) return LINE_FEATURE::UNKNOWN;
+  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING;
+  LINE_FEATURE result = capturedLineFeature;
+  capturedLineFeature = LINE_FEATURE::UNKNOWN;
+  return result;
+}
+
+uint16_t linesensorGetPosition() {
+  return position;  
+}
+
+float linesensorGetError() {
+  return ((float)position - CENTER_POSITION) / CENTER_POSITION;
 }
 
 bool lineSensorBufferRowIsAbnormalForStateFollowing(LineSensorBufferRow row){
@@ -163,36 +196,4 @@ void doLineSensorRoutine(STATE state) {
 
     doLineSensorSubRoutine(state);
   }
-}
-
-LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState(){
-  return linesensorFeatureDetectionState;
-}
-
-void linesensorSetFeatureDetectionStateToWatching(){
-  switch (linesensorFeatureDetectionState)
-  {
-  case LINE_SENSOR_FEATURE_DETECTION_STATE::OFF:
-    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING;
-    break;
-  
-  default:
-    break;
-  }
-  
-}
-
-LINE_FEATURE linesensorConsumeLineFeature(){
-  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
-  LINE_FEATURE result = capturedLineFeature;
-  capturedLineFeature = LINE_FEATURE::UNKNOWN;
-  return result;
-}
-
-uint16_t linesensorGetPosition() {
-  return position;  
-}
-
-float linesensorGetError() {
-  return ((float)position - CENTER_POSITION) / CENTER_POSITION;
 }

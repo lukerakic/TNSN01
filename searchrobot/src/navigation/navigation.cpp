@@ -2,35 +2,42 @@
 #include "../sensor/linesensor.h"
 #include "../drive/drive.h"
 #include "../utils/state.h"
+#include "../utils/maze_data.h"
 
 #define COUNTS_PER_REV 960.0  
 #define WHEEL_DIMATER_MM 65.0
 #define MAX_STEERING 127.0f
 #define MIN_UPDATE_INTERVAL_US 5000
 #define KP 1.0f
+#define KI 0.0f
 #define KD 0.00f
 #define D_FILTER 0.3f
- 
-static float lastError = 0.0f;
+
+static unsigned long lastTimeWhenMeasuredDistanceInMicroSeconds = 0;
+static float lastLineError = 0.0f;
 static float filteredDerivative = 0.0f;
-static unsigned long lastUpdateUs = 0;
+
+static STATE lastState = STATE::UNKNOWN;
+
+static float orientationAngleInDegree = 0;
+static float baseSpeed = 0;
  
 void navigationReset() {
   lastError = linesensorGetError();
   filteredDerivative = 0.0f;
   lastUpdateUs = micros();
-  driveSetSteering(0);
+
 }
  
 void doFollowingRoutine() {
-  unsigned long now = micros();
-  unsigned long elapsedUs = now - lastUpdateUs;
+  unsigned long currentTimeInMicroSeconds  = micros();
+  unsigned long deltaTimeInMicroSeconds = now - lastTimeWhenMeasuredDistanceInMicroSeconds;
   if (elapsedUs < MIN_UPDATE_INTERVAL_US) {
     return;
   }
   lastUpdateUs = now;
  
-  float dt = elapsedUs / 1000000.0f;
+  unsigned float deltaTime = elapsedUs / 1000000.0f;
   float error = linesensorGetError();
   float derivative = (error - lastError) / dt;
   lastError = error;
@@ -41,22 +48,51 @@ void doFollowingRoutine() {
   driveSetSteering((int8_t)round(steering));
 }
 
-void doStoppedRoutine(){
-  navigationReset();
-  driveSetBaseSpeed(0);
+void doExamingRoutine(){
+
+  LINE_FEATURE capturedLineFeature = linesensorConsumeLineFeature();
+  
 }
+
+void doDefaultRoutine(){
+  navigationReset();
+
+}
+
+void doTurningRoutine(){
+  //keep keping
+}
+
+void doRecoveringRoutine(){
+  //keep turning in some way to see if the 
+}
+
 
 void doNavigationRoutine(STATE state) {
   switch (state)
   {
+  case STATE::READY:
+    doReadyRoutine();
+    break;
+
   case STATE::FOLLOWING:
     doFollowingRoutine();
     break;
-  case STATE::STOPPED:
-    navigationReset();
+
+  case STATE::EXAMING:
+    doExamingRoutine();
     break;
-  default:
-    navigationReset();
+
+  case STATE::TURNING:
+    doTurningRoutine();
+    break;
+
+  case STATE::RECOVERING:
+    doRecoveringRoutine();
+    break;
+
+  default: //CALIBRATING, STOPPED, UNKNOWN,
+    doDefaultRoutine();
     break;
   }
 }

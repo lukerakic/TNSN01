@@ -4,6 +4,14 @@
 #define INPUT_PIN_TOGGLE_DRIVE 8
 #define INPUT_PIN_TOGGLE_CALIBRATE 12
 
-void userInputSetStatus();
+enum class INPUT_STATE{
+    NAVIGATING,
+    STOPPED,
+    CALIBRATING,
+};
+
+void userInputUpdateStatus();
+
+INPUT_STATE userInputGetState();
 
 void userInputInit();

@@ -5,7 +5,8 @@
 #include "src/navigation/navigation.h"
 #include "src/utils/state.h"
 
-const bool DEBUG = false;
+#define DEBUG false
+#define PRINT_INTERVAL_MILLI_SECONDS 50
 
 template <typename T>
 void debugSerialPrint(const T &value){
@@ -21,15 +22,13 @@ void debugSerialPrintLn(const T &value){
   }
 }
 
-static const unsigned long PRINT_INTERVAL_MS = 50;
-
 void printTelemetry(void) {
   static unsigned long currentTime = 0;
   static unsigned long lastPrint = 0;
 
   currentTime = millis();
 
-  if (currentTime - lastPrint >= 500) {
+  if (currentTime - lastPrint >= PRINT_INTERVAL_MILLI_SECONDS) {
     lastPrint = currentTime;
     Odometry odometry = driveGetOdometry();
     Speed speed = driveGetMotorSpeed();
@@ -42,18 +41,18 @@ void printTelemetry(void) {
     Serial.print(odometry.leftMotorDistanceCountMilliMeter);
     Serial.print("   Right mm: ");
     Serial.print(odometry.rightMotorDistanceCountMilliMeter);
-    Serial.print("   position: ");
+    Serial.print("   linePosition: ");
     Serial.print(linesensorGetPosition());
-    Serial.print("   error: ");
+    Serial.print("   lineError: ");
     Serial.print(linesensorGetError(), 3);
-    Serial.print("   motorSpeedLeft: ");
-    Serial.print(speed.motorSpeedLeft);
-    Serial.print("   motorSpeedRight: ");
-    Serial.print(speed.motorSpeedRight);
-    Serial.print("   baseMotorSpeed: ");
-    Serial.print(speed.baseMotorSpeed);
-    Serial.print("   steering: ");
-    Serial.println(speed.motorSteeringAdjustmentValue);
+    Serial.print("   targetMotorSpeedLeft: ");
+    Serial.print(speed.targetMotorSpeedLeftMilliMeterPerSecond);
+    Serial.print("   targetMotorSpeedRight: ");
+    Serial.print(speed.targetMotorSpeedRightMilliMeterPerSecond);
+    Serial.print("   actualMotorSpeedLeft: ");
+    Serial.print(speed.actualMotorSpeedLeftMilliMeterPerSecond);
+    Serial.print("   actualMotorSpeedRight: ");
+    Serial.println(speed.actualMotorSpeedRightMilliMeterPerSecond);
   }
 }
 
@@ -70,43 +69,29 @@ void setup() {
   Serial.println("Done with setup!");
 }
 
-void doStateRoutine(){
-  STATE currentState = stateGetState();
-  switch (currentState)
+void doMainRoutine(STATE state){
+  switch (state)
   {
   case STATE::CALIBRATING:
-    driveSetBaseSpeed(0);
-    driveSetSteering(0);
     linesensorCalibrate();
-    break;
-    
-  case STATE::READY:
-  case STATE::FOLLOWING:
-  case STATE::RECOVERING:
-  case STATE::EXAMING:
-  case STATE::TURNING:
-      doNavigationRoutine(currentState);
-      break;
-
-  case STATE::STOPPED:
-    navigationReset();
-    driveSetBaseSpeed(0);
     break;
   
   default:
-    navigationReset();
-    driveSetBaseSpeed(0);
     break;
   }
 }
 
 void loop() {
-  userInputSetStatus();
-  linesensorUpdate();
+  userInputUpdateStatus();
+  STATE currentStateCopy = stateGetState();
 
-  doStateRoutine();
+  doLineSensorRoutine(currentStateCopy);
+
+  doMainRoutine(currentStateCopy);
+
+  doNavigationRoutine(currentStateCopy);
   
-  driveUpdate();
+  doDriveRoutine(currentStateCopy);
   
   if (DEBUG) {
     printTelemetry();

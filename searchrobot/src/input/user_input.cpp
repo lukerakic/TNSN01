@@ -1,20 +1,28 @@
 #include "user_input.h"
-#include "../utils/state.h"
 
-void userInputSetStatus(){
+
+static INPUT_STATE state = INPUT_STATE::STOPPED;
+
+
+void userInputUpdateStatus(){
     if (digitalRead(INPUT_PIN_TOGGLE_DRIVE) == LOW) {
-        stateSetState(STATE::READY);
+        state = INPUT_STATE::NAVIGATING;
     } else if (digitalRead(INPUT_PIN_TOGGLE_CALIBRATE) == LOW) {
-        stateSetState(STATE::CALIBRATING);
+        state = INPUT_STATE::CALIBRATING;
     } else {
-        stateSetState(STATE::STOPPED);
+        state = INPUT_STATE::STOPPED;
     }
 }
+
+INPUT_STATE userInputGetState(){
+    return state;
+}
+
 
 void userInputInit(){
     pinMode(INPUT_PIN_TOGGLE_DRIVE, INPUT_PULLUP);
     pinMode(INPUT_PIN_TOGGLE_CALIBRATE, INPUT_PULLUP);
 
-    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_DRIVE), userInputSetStatus, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_CALIBRATE), userInputSetStatus, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_DRIVE), userInputUpdateStatus, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(INPUT_PIN_TOGGLE_CALIBRATE), userInputUpdateStatus, CHANGE);
 }

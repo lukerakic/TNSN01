@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "../utils/state.h"
 
 #define OUTPUT_PIN_RIGHT_GO_FORWARD 6
 #define OUTPUT_PIN_RIGHT_GO_BACKWARD 9
@@ -15,22 +16,34 @@ struct Odometry {
 };
 
 struct Speed {
-    uint8_t motorSpeedLeft;
-    uint8_t motorSpeedRight;
-    uint8_t baseMotorSpeed;
-    int8_t motorSteeringAdjustmentValue;
+    float targetMotorSpeedLeftMilliMeterPerSecond;
+    float targetMotorSpeedRightMilliMeterPerSecond;
+    float actualMotorSpeedLeftMilliMeterPerSecond;
+    float actualMotorSpeedRightMilliMeterPerSecond;
 };
 
-const uint8_t MAX_MOTOR_SPEED = 50;             // 0-255
+struct MotorSignal{
+    float errorLeftSpeed;
+    float errorRightSpeed;
+    float accumulatedErrorLeftSpeed;
+    float accumulatedErrorRightSpeed;
+    float lastErrorLeftSpeed;
+    float lastErrorRightSpeed;
+    int16_t controlSignalLeft;
+    int16_t controlSignalRight;
+};
+
+void driveInit();
 
 Odometry driveGetOdometry();
 
 Speed driveGetMotorSpeed();
 
-void driveUpdate();
+float driveGetAverageOdemetry();
 
-void driveSetSteering(int8_t controlSignalToMotorSpeedAdjustment);
+MotorSignal driveGetMotorSignal();
 
-void driveSetBaseSpeed(uint8_t);
+void driveSetTargetMotorSpeed(long targetMotorSpeedLeft, long targetMotorSpeedRight);
 
-void driveInit();
+void doDriveRoutine(STATE state);
+

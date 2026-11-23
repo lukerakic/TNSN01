@@ -1,6 +1,5 @@
-#ifndef LINESENSOR_H
-#define LINESENSOR_H
- 
+#pragma once
+#include "../utils/state.h"
 #include <Arduino.h>
 
 enum class LINE_FEATURE{
@@ -16,15 +15,22 @@ enum class LINE_FEATURE{
     UNKNOWN,
 };
 
+enum class LINE_SENSOR_FEATURE_DETECTION_STATE{
+    OFF,
+    WATCHING,
+    RECORDING,
+    CAPTURED,
+};
+
 void linesensorInit();
 
 void linesensorCalibrate();
 
-void linesensorUpdate();
+void doLineSensorRoutine(STATE state);
+
+LINE_FEATURE linesensorConsumeLineFeature();
 
 uint16_t linesensorGetPosition();
 
 float linesensorGetError();
- 
-#endif
  

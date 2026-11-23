@@ -1,4 +1,5 @@
 enum class STATE{
+    READY,
     FOLLOWING,
     EXAMING,
     TURNING,

@@ -56,11 +56,8 @@ void navigationUpdate() {
     navigationReset();
     break;
   default:
+    navigationReset();
     break;
   }
-}
-
-NAVIGATION_STATE navigationGetState(){
-  return state;
 }
  

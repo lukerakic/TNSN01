@@ -11,7 +11,7 @@
 static QTRSensors qtr;
 static uint16_t sensorValues[SENSOR_COUNT];
 static uint16_t position = 0;
-static RingBuffer<LineSensorEvidenceRow,64> buffer;
+static RingBuffer<LineSensorBufferRow,64> buffer;
 
 void linesensorInit() {
   qtr.setTypeAnalog();
@@ -22,9 +22,16 @@ void linesensorCalibrate() {
   qtr.calibrate();
 }
 
+bool lineSensorBufferRowIsAbnormal(LineSensorBufferRow row){
+  return 
+    (row.centerIsDark() && (row.leftIsDark() || row.rightIsDark())) || //turn or junction or crossing starts;
+    row.allIsLight();
+}
+
 void linesensorUpdate() {
   position = qtr.readLineBlack(sensorValues);
-  LineSensorEvidenceRow row = LineSensorEvidenceRow::fromSensorValues(sensorValues, buffer.getNewest());  
+  
+  LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
   buffer.push(row); 
   buffer.getNewest().print(Serial);
   Serial.println(" ");

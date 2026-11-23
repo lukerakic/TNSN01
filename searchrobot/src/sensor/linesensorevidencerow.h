@@ -5,7 +5,7 @@
 #define DARK_ABOVE 600;
 #define LIGHT_BELOW 400;
 
-class LineSensorEvidenceRow {
+class LineSensorBufferRow {
 public:
   bool isDark(uint8_t position) const {
     return bits & (1 << position);
@@ -15,33 +15,48 @@ public:
     bits |= (1 << position);
   }
 
+  bool leftIsDark(){
+    return isDark(5);
+  }
+
+  bool rightIsDark(){
+    return isDark(0);
+  }
+
+  bool centerIsDark(){
+    return isDark(3) || isDark(2);
+  }
+
+  bool allIsLight(){
+    return !isDark(5) && !isDark(4) && !isDark(3) && !isDark(2) && !isDark(1) && !isDark(0);
+  }
+
   uint8_t raw() const {
     return bits;
   }
 
-  static LineSensorEvidenceRow fromSensorValues(const uint16_t values[], const LineSensorEvidenceRow &previous) {
-    LineSensorEvidenceRow row;
-    for (uint8_t i = 0; i < SENSORS_PER_ROW; i++) {
-      uint8_t position = SENSORS_PER_ROW - 1 - i;
+  static LineSensorBufferRow fromSensorValues(const uint16_t values[], const LineSensorBufferRow &previous) {
+    LineSensorBufferRow row;
+    for (uint8_t bit_index = 0; bit_index < SENSORS_PER_ROW; bit_index++) {
       bool dark;
-      if (previous.isDark(position)) {
-        dark = values[i] >= LIGHT_BELOW;
+      if (previous.isDark(bit_index)) {
+        dark = values[bit_index] >= LIGHT_BELOW;
       } else {
-        dark = values[i] > DARK_ABOVE;
+        dark = values[bit_index] > DARK_ABOVE;
       }
       if (dark) {
-        row.setDark(position);
+        row.setDark(bit_index);
       }
     }
     return row;
   }
 
   void print(Print &out) const {
-    for (uint8_t position = 0; position < SENSORS_PER_ROW; position++) {
-      out.print(isDark(position) ? '#' : '.');
+    for (int8_t bit_index = SENSORS_PER_ROW - 1; bit_index >= 0; bit_index--) {
+      out.print(isDark(bit_index) ? '#' : '.');
     }
   }
 
 private:
-  uint8_t bits = 0;
+  uint8_t bits = 0; //left (high index) bits mean left on the light array, and right (low index) bits mean right on the light array
 };

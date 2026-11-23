@@ -3,7 +3,7 @@
 
 void userInputSetStatus(){
     if (digitalRead(INPUT_PIN_TOGGLE_DRIVE) == LOW) {
-        stateSetState(STATE::FOLLOWING);
+        stateSetState(STATE::READY);
     } else if (digitalRead(INPUT_PIN_TOGGLE_CALIBRATE) == LOW) {
         stateSetState(STATE::CALIBRATING);
     } else {

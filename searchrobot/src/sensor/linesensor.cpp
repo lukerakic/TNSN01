@@ -11,7 +11,7 @@
 static QTRSensors qtr;
 static uint16_t sensorValues[SENSOR_COUNT];
 static uint16_t position = 0;
-static RingBuffer<LineSensorBufferRow,64> buffer;
+static RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer;
 
 void linesensorInit() {
   qtr.setTypeAnalog();

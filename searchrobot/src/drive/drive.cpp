@@ -63,7 +63,12 @@ Odometry driveGetOdometry() {
 }
 
 float driveGetAverageOdemetry(){
-  return (leftEncoderTicks + rightEncoderTicks) / 2;
+  noInterrupts();
+  long leftEncoderTicksCopy = leftEncoderTicks;
+  long rightEncoderTicksCopy = rightEncoderTicks;  
+  interrupts();
+
+  return (leftEncoderTicksCopy + rightEncoderTicksCopy) / 2;
 }
 
 Speed driveGetMotorSpeed() {
@@ -89,10 +94,15 @@ void doStoppedRoutine(STATE state){
 }
 
 void driveUpdateActualMotorSpeed(long deltaTimeInMicroSeconds){
-  float leftDistanceDiffrenceInMilliMeters = leftEncoderTicks - lastLeftEncoderTicks;
-  float rightDistanceDiffrenceInMilliMeters = rightEncoderTicks - lastRightEncoderTicks;
-  lastLeftEncoderTicks = leftEncoderTicks;
-  lastRightEncoderTicks = rightEncoderTicks;
+  noInterrupts();
+  long leftEncoderTicksCopy = leftEncoderTicks;
+  long rightEncoderTicksCopy = rightEncoderTicks;  
+  interrupts();
+
+  float leftDistanceDiffrenceInMilliMeters = leftEncoderTicksCopy - lastLeftEncoderTicks;
+  float rightDistanceDiffrenceInMilliMeters = rightEncoderTicksCopy - lastRightEncoderTicks;
+  lastLeftEncoderTicks = leftEncoderTicksCopy;
+  lastRightEncoderTicks = rightEncoderTicksCopy;
 
   actualMotorSpeedLeftMilliMeterPerSecond = leftDistanceDiffrenceInMilliMeters / (deltaTimeInMicroSeconds / 1000000.0f);
   actualMotorSpeedRightMilliMeterPerSecond = rightDistanceDiffrenceInMilliMeters / (deltaTimeInMicroSeconds / 1000000.0f);

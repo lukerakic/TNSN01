@@ -48,14 +48,18 @@ void driveInit(){
   attachInterrupt(digitalPinToInterrupt(INPUT_PIN_RIGHT_IS_DRIVING), rightISR, RISING);
 }
 
+float convertTickToMilliMeter(long tick){
+  return tick / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
+}
+
 Odometry driveGetOdometry() {
   noInterrupts();
   long leftEncoderTicksCopy = leftEncoderTicks;
   long rightEncoderTicksCopy = rightEncoderTicks;  
   interrupts();
   
-  float leftMotorDistanceMilliMeter =  leftEncoderTicksCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
-  float rightMotorDistanceMilliMeter =  rightEncoderTicksCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
+  float leftMotorDistanceMilliMeter = convertTickToMilliMeter(leftEncoderTicksCopy);
+  float rightMotorDistanceMilliMeter =  convertTickToMilliMeter(rightEncoderTicksCopy);
   
   Odometry odometry = {leftMotorDistanceMilliMeter, rightMotorDistanceMilliMeter};
 
@@ -68,7 +72,7 @@ float driveGetAverageOdemetry(){
   long rightEncoderTicksCopy = rightEncoderTicks;  
   interrupts();
 
-  return (leftEncoderTicksCopy + rightEncoderTicksCopy) / 2;
+  return (convertTickToMilliMeter(leftEncoderTicksCopy) + convertTickToMilliMeter(rightEncoderTicksCopy)) / 2;
 }
 
 Speed driveGetMotorSpeed() {
@@ -99,13 +103,13 @@ void driveUpdateActualMotorSpeed(long deltaTimeInMicroSeconds){
   long rightEncoderTicksCopy = rightEncoderTicks;  
   interrupts();
 
-  float leftDistanceDiffrenceInMilliMeters = leftEncoderTicksCopy - lastLeftEncoderTicks;
-  float rightDistanceDiffrenceInMilliMeters = rightEncoderTicksCopy - lastRightEncoderTicks;
+  long leftTickDiffrence = leftEncoderTicksCopy - lastLeftEncoderTicks;
+  long rightTickDiffrence = rightEncoderTicksCopy - lastRightEncoderTicks;
   lastLeftEncoderTicks = leftEncoderTicksCopy;
   lastRightEncoderTicks = rightEncoderTicksCopy;
 
-  actualMotorSpeedLeftMilliMeterPerSecond = leftDistanceDiffrenceInMilliMeters / (deltaTimeInMicroSeconds / 1000000.0f);
-  actualMotorSpeedRightMilliMeterPerSecond = rightDistanceDiffrenceInMilliMeters / (deltaTimeInMicroSeconds / 1000000.0f);
+  actualMotorSpeedLeftMilliMeterPerSecond = convertTickToMilliMeter(leftTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
+  actualMotorSpeedRightMilliMeterPerSecond = convertTickToMilliMeter(rightTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
 }
 
 void writeToLeftMotor(uint8_t valueLeftGoForward, uint8_t valueLeftGoBackward){

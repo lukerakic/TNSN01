@@ -3,12 +3,13 @@
 
 #define COUNTS_PER_REV 960.0f
 #define WHEEL_DIMATER_MM 65.0f
-#define MINIMUM_UPDATE_INTERVAL_MICRO_SECONDS 5000
+#define MINIMUM_UPDATE_INTERVAL_MICRO_SECONDS 10000
 #define KP 1.0f
 #define KD 0.0f
 #define KI 0.0f
 #define FEED_FORWARD_K 0.72f //to be tunned
 #define FEED_FORWARD_DEAD_BAND 40.0f //to be tunned
+#define SPEED_LOW_PASS_FILTER_K 1.0f
 
 static unsigned long lastTimeWhenMeasuredDistanceInMicroSeconds = 0;
 
@@ -115,8 +116,11 @@ void driveUpdateActualMotorSpeed(long deltaTimeInMicroSeconds){
   lastLeftEncoderTicks = leftEncoderTicksCopy;
   lastRightEncoderTicks = rightEncoderTicksCopy;
   
-  actualMotorSpeedLeftMilliMeterPerSecond = convertTickToMilliMeter(leftTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
-  actualMotorSpeedRightMilliMeterPerSecond = convertTickToMilliMeter(rightTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
+  float newLeftSpeed = convertTickToMilliMeter(leftTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
+  float newRightSpeed = convertTickToMilliMeter(rightTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
+  
+  actualMotorSpeedLeftMilliMeterPerSecond = actualMotorSpeedLeftMilliMeterPerSecond + SPEED_LOW_PASS_FILTER_K * (newLeftSpeed - actualMotorSpeedLeftMilliMeterPerSecond);
+  actualMotorSpeedRightMilliMeterPerSecond = actualMotorSpeedRightMilliMeterPerSecond + SPEED_LOW_PASS_FILTER_K * (newRightSpeed - actualMotorSpeedRightMilliMeterPerSecond);
 }
 
 void writeToLeftMotor(uint8_t valueLeftGoForward, uint8_t valueLeftGoBackward){

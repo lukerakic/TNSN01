@@ -69,29 +69,39 @@ void setup() {
   Serial.println("Done with setup!");
 }
 
-void doMainRoutine(STATE state){
-  switch (state)
+void doMainRoutine(INPUT_STATE inputState){
+  switch (inputState)
   {
-  case STATE::CALIBRATING:
+  case INPUT_STATE::CALIBRATING:
     linesensorCalibrate();
+    driveStop();
+    break;
+  case INPUT_STATE::IDLE:
+    driveStop();
+    break;
+  case INPUT_STATE::NAVIGATING:
+  {
+    STATE currentStateCopy = stateGetState();  
+    doLineSensorRoutine(currentStateCopy);
+    doNavigationRoutine(currentStateCopy);
+    doDriveRoutine(currentStateCopy);
+  }
     break;
   
   default:
+    driveStop();
     break;
   }
 }
 
 void loop() {
   userInputUpdateStatus();
-  STATE currentStateCopy = stateGetState();  
+  static INPUT_STATE lastInputState = INPUT_STATE::IDLE;
+  INPUT_STATE currentInputState = userInputGetState();
+  if(currentInputState == INPUT_STATE::NAVIGATING && lastInputState != currentInputState) navigationStart();
+  lastInputState = currentInputState;
+  doMainRoutine(currentInputState);
 
-  doLineSensorRoutine(currentStateCopy);
-
-  doMainRoutine(currentStateCopy);
-
-  doNavigationRoutine(currentStateCopy);
-  
-  doDriveRoutine(currentStateCopy);
   
   if (DEBUG) {
     printTelemetry();

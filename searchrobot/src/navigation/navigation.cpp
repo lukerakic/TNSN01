@@ -11,21 +11,29 @@
 #define MAX_SPEED 200.0 //to be measured
 #define MIN_UPDATE_INTERVAL_US 5000
 
-static float speedAdjustmentValue = 1.0;
 
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
 static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 
 static uint8_t indexOfCurrentDirectionInExplorationRoute = 0;
 
+static float speedAdjustmentValue = 1.0;
 static float currentAngleOffsetFromAnchorDirection = 0.0;
 static Odometry lastOdometryForAngleCalculation = {0.0, 0.0};
 static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
  
-void navigationReset() {
-}
+void navigationStart() {
+  currentCoordinate = START_CELL_COORDINATE;
+  currentHeading = DIRECTIONS::WEST;
+  indexOfCurrentDirectionInExplorationRoute = 0;
+  
+  speedAdjustmentValue = 1.0;
+  currentAngleOffsetFromAnchorDirection = 0.0;
+  lastOdometryForAngleCalculation = driveGetOdometry();
+  plannedTurnAction = TURN_ACTION::STRAIGHT;
 
-static void doReadyRoutine(){}
+  stateSetState(STATE::FOLLOWING);
+}
  
 static void doFollowingRoutine() {
   LINE_SENSOR_FEATURE_DETECTION_STATE lineSensorState = linesensorGetFeatureDetectionState();
@@ -169,20 +177,16 @@ static void doTurningRoutine(){
 }
 
 static void doRecoveringRoutine(){
-  //keep turning in some way to see if the 
+  //keep turning in some way to see if the line is seen again.
 }
 
 static void doDefaultRoutine(){
-  navigationReset();
+  //maybe just stop?
 }
 
 void doNavigationRoutine(STATE state) {
   switch (state)
   {
-  case STATE::READY:
-    doReadyRoutine();
-    break;
-
   case STATE::FOLLOWING:
     doFollowingRoutine();
     break;
@@ -199,7 +203,6 @@ void doNavigationRoutine(STATE state) {
     doRecoveringRoutine();
     break;
   
-  case STATE::CALIBRATING:
   case STATE::STOPPED:
   case STATE::UNKNOWN:
   default:

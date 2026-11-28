@@ -47,3 +47,5 @@ void driveSetTargetMotorSpeed(float targetMotorSpeedLeft, float targetMotorSpeed
 
 void doDriveRoutine(STATE state);
 
+void driveStop();
+

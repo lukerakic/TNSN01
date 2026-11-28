@@ -138,7 +138,7 @@ void motorReset(){
   writeToRightMotor(0,0);
 }
 
-void doStoppedRoutine(STATE state){
+void driveStop(){
   driveSetTargetMotorSpeed(0,0);
   motorReset();
 }
@@ -221,11 +221,9 @@ void doDefaultRoutine(STATE state){
 void doDriveRoutine(STATE state) {
   switch (state)
   {
-  case STATE::READY:
-  case STATE::CALIBRATING:
   case STATE::STOPPED:
   case STATE::UNKNOWN:
-    doStoppedRoutine(state);
+    driveStop();
     break;
   
   default:

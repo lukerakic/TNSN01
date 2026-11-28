@@ -2,6 +2,6 @@
 #include "../utils/state.h"
 #include <Arduino.h>
 
-void navigationReset();
+void navigationStart();
  
 void doNavigationRoutine(STATE state);

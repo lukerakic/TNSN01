@@ -1,12 +1,10 @@
 #pragma once
 
 enum class STATE{
-    READY,
     FOLLOWING,
     EXAMING,
     TURNING,
     RECOVERING,
-    CALIBRATING,
     STOPPED,
     UNKNOWN,
 };

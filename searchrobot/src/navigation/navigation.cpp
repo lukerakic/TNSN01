@@ -139,8 +139,8 @@ static void doTurningRoutine(){
   bool doneTurning = false;
   if (plannedTurnAction != TURN_ACTION::STRAIGHT){
     Odometry currentOdometry = driveGetOdometry();
-    float leftWheelDiffrence = currentOdometry.leftMotorDistanceCountMilliMeter - lastOdometryForAngleCalculation.leftMotorDistanceCountMilliMeter;
-    float rightWheelDiffrence = currentOdometry.rightMotorDistanceCountMilliMeter - lastOdometryForAngleCalculation.rightMotorDistanceCountMilliMeter;
+    float leftWheelDiffrence = currentOdometry.leftMotorDistanceMilliMeter - lastOdometryForAngleCalculation.leftMotorDistanceMilliMeter;
+    float rightWheelDiffrence = currentOdometry.rightMotorDistanceMilliMeter - lastOdometryForAngleCalculation.rightMotorDistanceMilliMeter;
     lastOdometryForAngleCalculation = currentOdometry;
 
     float angleDiffrence = (rightWheelDiffrence - leftWheelDiffrence) * 180 / (PI * AXEL_LENGTH_MM);

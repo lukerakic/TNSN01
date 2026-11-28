@@ -11,8 +11,8 @@
 #define INPUT_PIN_RIGHT_IS_DRIVING 7     // interrupt-capable on Leonardo
 
 struct Odometry {
-    float leftMotorDistanceCountMilliMeter; 
-    float rightMotorDistanceCountMilliMeter;
+    float leftMotorDistanceMilliMeter; 
+    float rightMotorDistanceMilliMeter;
 };
 
 struct Speed {

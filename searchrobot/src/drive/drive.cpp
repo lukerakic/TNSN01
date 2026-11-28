@@ -9,10 +9,13 @@
 #define KI 0.0f
 
 static unsigned long lastTimeWhenMeasuredDistanceInMicroSeconds = 0;
-static volatile float lastleftDistanceCountMilliMeter = 0;
-static volatile float lastrightDistanceCountMilliMeter = 0;
-static volatile float leftDistanceCountMilliMeter = 0;
-static volatile float rightDistanceCountMilliMeter = 0;
+
+static long lastLeftEncoderTicks = 0;
+static long lastRightEncoderTicks = 0;
+static volatile long leftEncoderTicks = 0;
+static volatile long rightEncoderTicks = 0;
+static volatile int8_t leftDirectionSign = 1;
+static volatile int8_t rightDirectionSign = 1;
 
 static float targetMotorSpeedLeftMilliMeterPerSecond = 0;
 static float targetMotorSpeedRightMilliMeterPerSecond = 0;
@@ -29,8 +32,8 @@ static float lastErrorRightSpeed = 0;
 static int16_t controlSignalLeft = 0;
 static int16_t controlSignalRight = 0;
 
-void leftISR()  { leftDistanceCountMilliMeter  += actualMotorSpeedLeftMilliMeterPerSecond; }
-void rightISR() { rightDistanceCountMilliMeter += actualMotorSpeedRightMilliMeterPerSecond; }
+void leftISR()  { leftEncoderTicks  += leftDirectionSign; }
+void rightISR() { rightEncoderTicks += rightDirectionSign; }
 
 void driveInit(){ 
   pinMode(OUTPUT_PIN_RIGHT_GO_FORWARD, OUTPUT);
@@ -47,20 +50,20 @@ void driveInit(){
 
 Odometry driveGetOdometry() {
   noInterrupts();
-  float leftDistanceCountMilliMeterCopy = leftDistanceCountMilliMeter;
-  float rightDistanceCountMilliMeterCopy = rightDistanceCountMilliMeter;  
+  long leftEncoderTicksCopy = leftEncoderTicks;
+  long rightEncoderTicksCopy = rightEncoderTicks;  
   interrupts();
   
-  float leftMotorDistanceCountMilliMeter =  leftDistanceCountMilliMeterCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
-  float rightMotorDistanceCountMilliMeter =  rightDistanceCountMilliMeterCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
+  float leftMotorDistanceMilliMeter =  leftEncoderTicksCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
+  float rightMotorDistanceMilliMeter =  rightEncoderTicksCopy / COUNTS_PER_REV * PI * WHEEL_DIMATER_MM;
   
-  Odometry odometry = {leftMotorDistanceCountMilliMeter, rightMotorDistanceCountMilliMeter};
+  Odometry odometry = {leftMotorDistanceMilliMeter, rightMotorDistanceMilliMeter};
 
   return odometry;
 }
 
 float driveGetAverageOdemetry(){
-  return (leftDistanceCountMilliMeter + rightDistanceCountMilliMeter) / 2;
+  return (leftEncoderTicks + rightEncoderTicks) / 2;
 }
 
 Speed driveGetMotorSpeed() {
@@ -86,10 +89,10 @@ void doStoppedRoutine(STATE state){
 }
 
 void driveUpdateActualMotorSpeed(long deltaTimeInMicroSeconds){
-  float leftDistanceDiffrenceInMilliMeters = leftDistanceCountMilliMeter - lastleftDistanceCountMilliMeter;
-  float rightDistanceDiffrenceInMilliMeters = rightDistanceCountMilliMeter - lastrightDistanceCountMilliMeter;
-  lastleftDistanceCountMilliMeter = leftDistanceCountMilliMeter;
-  lastrightDistanceCountMilliMeter = rightDistanceCountMilliMeter;
+  float leftDistanceDiffrenceInMilliMeters = leftEncoderTicks - lastLeftEncoderTicks;
+  float rightDistanceDiffrenceInMilliMeters = rightEncoderTicks - lastRightEncoderTicks;
+  lastLeftEncoderTicks = leftEncoderTicks;
+  lastRightEncoderTicks = rightEncoderTicks;
 
   actualMotorSpeedLeftMilliMeterPerSecond = leftDistanceDiffrenceInMilliMeters / (deltaTimeInMicroSeconds / 1000000.0f);
   actualMotorSpeedRightMilliMeterPerSecond = rightDistanceDiffrenceInMilliMeters / (deltaTimeInMicroSeconds / 1000000.0f);
@@ -133,15 +136,23 @@ void doDefaultRoutine(STATE state){
 
     //WRITE NEW:
     if (controlSignalLeft > 0 ) {
+      leftDirectionSign = 1;
       writeToLeftMotor(controlSignalLeft,0);
-    } else {
+    } else if (controlSignalLeft < 0 ) {
+      leftDirectionSign = -1;
       writeToLeftMotor(0,-controlSignalLeft);
+    } else {
+      writeToLeftMotor(0,0);
     }
 
     if (controlSignalRight > 0) {
+      rightDirectionSign = 1;
       writeToRightMotor(controlSignalRight, 0);
-    } else {
+    } else if (controlSignalRight < 0) {
+      rightDirectionSign = -1;
       writeToRightMotor(0,-controlSignalRight);
+    } else {
+      writeToRightMotor(0,0);
     }
   }
 }

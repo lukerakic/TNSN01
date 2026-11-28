@@ -41,9 +41,9 @@ void printTelemetry(void) {
     Serial.print("   STATE: ");
     Serial.print(stateToString(stateGetState()));
     Serial.print("   Left mm: ");
-    Serial.print(odometry.leftMotorDistanceCountMilliMeter);
+    Serial.print(odometry.leftMotorDistanceMilliMeter);
     Serial.print("   Right mm: ");
-    Serial.print(odometry.rightMotorDistanceCountMilliMeter);
+    Serial.print(odometry.rightMotorDistanceMilliMeter);
     Serial.print("   linePosition: ");
     Serial.print(linesensorGetPosition());
     Serial.print("   lineError: ");

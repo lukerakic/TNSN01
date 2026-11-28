@@ -28,6 +28,9 @@ static float errorLeftSpeed = 0;
 static float errorRightSpeed = 0;
 static float accumulatedErrorLeftSpeed = 0;
 static float accumulatedErrorRightSpeed = 0;
+static bool antiWhindUpLeftOn = false;
+static bool antiWhindUpRightOn = false;
+
 static float lastErrorLeftSpeed = 0;
 static float lastErrorRightSpeed = 0;
 
@@ -90,6 +93,13 @@ MotorSignal driveGetMotorSignal(){
 }
 
 void driveSetTargetMotorSpeed(float targetMotorSpeedLeft, float targetMotorSpeedRight){
+  if (targetMotorSpeedLeft == 0 || targetMotorSpeedLeft * targetMotorSpeedLeftMilliMeterPerSecond < 0){
+    accumulatedErrorLeftSpeed = 0;
+  }
+  if (targetMotorSpeedRight == 0 || targetMotorSpeedRight * targetMotorSpeedRightMilliMeterPerSecond < 0){
+    accumulatedErrorRightSpeed = 0;
+  }
+
   targetMotorSpeedLeftMilliMeterPerSecond = targetMotorSpeedLeft;
   targetMotorSpeedRightMilliMeterPerSecond = targetMotorSpeedRight;
 }
@@ -125,8 +135,7 @@ void motorReset(){
 }
 
 void doStoppedRoutine(STATE state){
-  targetMotorSpeedLeftMilliMeterPerSecond = 0;
-  targetMotorSpeedRightMilliMeterPerSecond = 0;
+  driveSetTargetMotorSpeed(0,0);
   motorReset();
 }
 
@@ -146,16 +155,23 @@ void doDefaultRoutine(STATE state){
     errorLeftSpeed = targetMotorSpeedLeftMilliMeterPerSecond - actualMotorSpeedLeftMilliMeterPerSecond;
     errorRightSpeed = targetMotorSpeedRightMilliMeterPerSecond - actualMotorSpeedRightMilliMeterPerSecond;
 
-    accumulatedErrorLeftSpeed += errorLeftSpeed * deltaTimeInMicroSeconds / 1000000.0f;
-    accumulatedErrorRightSpeed += errorRightSpeed * deltaTimeInMicroSeconds / 1000000.0f;
+    if (!antiWhindUpLeftOn){
+      accumulatedErrorLeftSpeed += errorLeftSpeed * deltaTimeInMicroSeconds / 1000000.0f;
+    } 
+    if (!antiWhindUpRightOn){
+      accumulatedErrorRightSpeed += errorRightSpeed * deltaTimeInMicroSeconds / 1000000.0f;
+    }
 
-    float derivativeErrorLeftSpeed = (errorLeftSpeed - lastErrorLeftSpeed) / deltaTimeInMicroSeconds;
-    float derivativeErrorRightSpeed = (errorRightSpeed - lastErrorRightSpeed) / deltaTimeInMicroSeconds;
+    float derivativeErrorLeftSpeed = (errorLeftSpeed - lastErrorLeftSpeed) / (deltaTimeInMicroSeconds / 1000000.0f);
+    float derivativeErrorRightSpeed = (errorRightSpeed - lastErrorRightSpeed) / (deltaTimeInMicroSeconds / 1000000.0f);
     lastErrorLeftSpeed = errorLeftSpeed;
     lastErrorRightSpeed = errorRightSpeed;
 
-    controlSignalLeft = constrain(feedforwardControlSignal(targetMotorSpeedLeftMilliMeterPerSecond) + KP * errorLeftSpeed + KI * accumulatedErrorLeftSpeed + KD * derivativeErrorLeftSpeed,-255, 255);
-    controlSignalRight = constrain(feedforwardControlSignal(targetMotorSpeedRightMilliMeterPerSecond) + KP * errorRightSpeed + KI * accumulatedErrorRightSpeed + KD * derivativeErrorRightSpeed,-255, 255);
+    float nonClampedControlSignalLeft = feedforwardControlSignal(targetMotorSpeedLeftMilliMeterPerSecond) + KP * errorLeftSpeed + KI * accumulatedErrorLeftSpeed + KD * derivativeErrorLeftSpeed;
+    float nonClampedControlSignalRight = feedforwardControlSignal(targetMotorSpeedRightMilliMeterPerSecond) + KP * errorRightSpeed + KI * accumulatedErrorRightSpeed + KD * derivativeErrorRightSpeed;
+
+    controlSignalLeft = constrain(nonClampedControlSignalLeft,-255.0f,255.0f);
+    controlSignalRight = constrain(nonClampedControlSignalRight,-255.0f,255.0f);
 
     bool leftShouldBeZero = 
       targetMotorSpeedLeftMilliMeterPerSecond == 0 || 
@@ -171,6 +187,9 @@ void doDefaultRoutine(STATE state){
     if (rightShouldBeZero){
       controlSignalRight = 0;
     }
+
+    antiWhindUpLeftOn = fabs(nonClampedControlSignalLeft) > 255.0f || leftShouldBeZero;
+    antiWhindUpRightOn = fabs(nonClampedControlSignalRight) > 255.0f || rightShouldBeZero;
 
     //WRITE NEW:
     if (controlSignalLeft > 0 ) {

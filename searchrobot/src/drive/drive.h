@@ -43,7 +43,7 @@ float driveGetAverageOdemetry();
 
 MotorSignal driveGetMotorSignal();
 
-void driveSetTargetMotorSpeed(long targetMotorSpeedLeft, long targetMotorSpeedRight);
+void driveSetTargetMotorSpeed(float targetMotorSpeedLeft, float targetMotorSpeedRight);
 
 void doDriveRoutine(STATE state);
 

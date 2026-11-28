@@ -8,6 +8,9 @@
 #define DEBUG false
 #define PRINT_INTERVAL_MILLI_SECONDS 50
 
+static long currentTime = 0;
+static long lastTime = 0;
+
 template <typename T>
 void debugSerialPrint(const T &value){
   if (DEBUG) {
@@ -23,20 +26,20 @@ void debugSerialPrintLn(const T &value){
 }
 
 void printTelemetry(void) {
-  static unsigned long currentTime = 0;
+  static unsigned long currentTimePrint = 0;
   static unsigned long lastPrint = 0;
 
-  currentTime = millis();
+  currentTimePrint = millis();
 
-  if (currentTime - lastPrint >= PRINT_INTERVAL_MILLI_SECONDS) {
-    lastPrint = currentTime;
+  if (currentTimePrint - lastPrint >= PRINT_INTERVAL_MILLI_SECONDS) {
+    lastPrint = currentTimePrint;
     Odometry odometry = driveGetOdometry();
     Speed speed = driveGetMotorSpeed();
 
     Serial.print("Time ms: ");
-    Serial.print(currentTime);
+    Serial.print(currentTimePrint);
     Serial.print("   STATE: ");
-    Serial.print(stateStateToString(stateGetState()));
+    Serial.print(stateToString(stateGetState()));
     Serial.print("   Left mm: ");
     Serial.print(odometry.leftMotorDistanceCountMilliMeter);
     Serial.print("   Right mm: ");
@@ -85,7 +88,15 @@ void loop() {
   userInputUpdateStatus();
   STATE currentStateCopy = stateGetState();
 
-  doLineSensorRoutine(currentStateCopy);
+  if (lastTime != 0){ //make first loop lastTime is staggered once.
+    lastTime = currentTime;
+  }
+  currentTime = micros();
+
+  long deltaTimeMicros = currentTime - lastTime;
+  
+
+  doLineSensorRoutine(currentStateCopy, deltaTimeMicros);
 
   doMainRoutine(currentStateCopy);
 

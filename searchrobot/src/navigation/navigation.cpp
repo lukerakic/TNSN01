@@ -1,44 +1,179 @@
+#pragma once
 #include "navigation.h"
 #include "../sensor/linesensor.h"
 #include "../drive/drive.h"
 #include "../utils/state.h"
 #include "cell.h"
 #include "maze_data.h"
+#include <Arduino.h>
 
-#define COUNTS_PER_REV 960.0  
-#define WHEEL_DIMATER_MM 65.0
-#define MAX_STEERING 127.0f
+#define AXEL_LENGTH_MM 100.0f //placeholdervalue  
+#define MAX_SPEED 200.0 //to be measured
 #define MIN_UPDATE_INTERVAL_US 5000
 
-
+static float speedAdjustmentValue = 1.0;
 
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
+static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 
+static uint8_t indexOfCurrentDirectionInExplorationRoute = 0;
+
+static float currentAngleOffsetFromAnchorDirection = 0.0;
+static Odometry lastOdometryForAngleCalculation = {0.0, 0.0};
+static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
  
 void navigationReset() {
 }
+
+static void doReadyRoutine(){}
  
-void doFollowingRoutine() {
- 
+static void doFollowingRoutine() {
+  LINE_SENSOR_FEATURE_DETECTION_STATE lineSensorState = linesensorGetFeatureDetectionState();
+  if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING || lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
+    speedAdjustmentValue = 0.1;
+    stateSetState(STATE::EXAMING);
+    return;
+  }
+  if (!linesensorIsDetectingLine()){
+    stateSetState(STATE::RECOVERING);
+    return;
+  }
+
+  float controlSignal = linesensorGetControlSignal();
+  float clampedControlSignal = constrain(controlSignal,-1.0,1.0);
+  float absClampedControlSignal = fabs(clampedControlSignal);
+  float cruiseSpeed = speedAdjustmentValue * MAX_SPEED;
+  
+  if ( clampedControlSignal > 0){ //GO LEFT -> left wheel is inner and right is outer
+    float leftTargetSpeed = cruiseSpeed * (1 - absClampedControlSignal);
+    float rightTargetSpeed = cruiseSpeed;
+    driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
+  } else { //GO RIGHT -> left wheel is outer and right is inner
+    float leftTargetSpeed = cruiseSpeed;
+    float rightTargetSpeed = cruiseSpeed * (1 - absClampedControlSignal);
+    driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
+  }
 }
 
-void doExamingRoutine(){
+TURN_ACTION getDesiredTurnFromExplorationRoute(){
+  DIRECTIONS desiredDirection = EXPLORATION_ROUTE[indexOfCurrentDirectionInExplorationRoute];
+  TURN_ACTION desiredTurnAction = relativeTurn(currentHeading,desiredDirection);
+  indexOfCurrentDirectionInExplorationRoute++;
+  return desiredTurnAction;
+}
 
-  LINE_FEATURE capturedLineFeature = linesensorConsumeLineFeature();
+void planActionsFromFeature(LINE_FEATURE feature){
+  TURN_ACTION desiredTurnFromExplorationRoute = getDesiredTurnFromExplorationRoute();
+
+  switch (feature)
+  {
+  case LINE_FEATURE::LEFT_TURN:
+    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT)){
+      //conflict
+    }
+    break;
+
+  case LINE_FEATURE::RIGHT_TURN:
+    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
+      //conflict
+    }
+    break;
+
+  case LINE_FEATURE::LEFT_T:
+    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT)){
+      //conflict
+    }
+    break;
+
+  case LINE_FEATURE::RIGHT_T:
+    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
+      //conflict
+    }
+    break;
+
+  case LINE_FEATURE::STRAIGHT_T:
+    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
+      //conflict
+    }
+    break;
+
+  case LINE_FEATURE::CROSSING:
+    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
+      //conflict
+    }
+    break;
+
+  case LINE_FEATURE::LINE_END:
+    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::AROUND)){
+      //conflict
+    }
+    break;
+
+  case LINE_FEATURE::MISSING:
+  case LINE_FEATURE::UNKNOWN:
+  default:
+    
+    break;
+  }
+  plannedTurnAction = desiredTurnFromExplorationRoute;
+}
+
+static void doExamingRoutine(){
+  LINE_SENSOR_FEATURE_DETECTION_STATE lineSensorState = linesensorGetFeatureDetectionState();
+  if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING){
+    float cruiseSpeed = speedAdjustmentValue * MAX_SPEED;
+    driveSetTargetMotorSpeed(cruiseSpeed, cruiseSpeed); //go same direction as before.
+    return; //just wait until got captured
+  }
+
+  if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
+    LINE_FEATURE capturedLineFeature = linesensorConsumeLineFeature();
+    planActionsFromFeature(capturedLineFeature);
+    linesensorSetFeatureDetectionStateToOff();
+    stateSetState(STATE::TURNING);
+  }
   
 }
 
-void doTurningRoutine(){
-  //keep keping
+static void doTurningRoutine(){
+  bool doneTurning = false;
+  if (plannedTurnAction != TURN_ACTION::STRAIGHT){
+    Odometry currentOdometry = driveGetOdometry();
+    float leftWheelDiffrence = currentOdometry.leftMotorDistanceCountMilliMeter - lastOdometryForAngleCalculation.leftMotorDistanceCountMilliMeter;
+    float rightWheelDiffrence = currentOdometry.rightMotorDistanceCountMilliMeter - lastOdometryForAngleCalculation.rightMotorDistanceCountMilliMeter;
+    lastOdometryForAngleCalculation = currentOdometry;
+
+    float angleDiffrence = (rightWheelDiffrence - leftWheelDiffrence) * 180 / (PI * AXEL_LENGTH_MM);
+    currentAngleOffsetFromAnchorDirection += angleDiffrence;
+
+    float targetAngle = turnActionToAngle(plannedTurnAction);
+    
+    if (plannedTurnAction == TURN_ACTION::LEFT){
+      doneTurning = (currentAngleOffsetFromAnchorDirection < targetAngle);
+      float speed = speedAdjustmentValue * MAX_SPEED;
+      driveSetTargetMotorSpeed(-speed,speed);
+    } else {
+      doneTurning = (targetAngle < currentAngleOffsetFromAnchorDirection);
+      float speed = speedAdjustmentValue * MAX_SPEED;
+      driveSetTargetMotorSpeed(speed,-speed);
+    }
+  } else {
+    doneTurning = true;
+  }
+
+  if (doneTurning){
+    linesensorSetFeatureDetectionStateToWatching();
+    speedAdjustmentValue = 1.0;
+    stateSetState(STATE::FOLLOWING);
+  }
 }
 
-void doRecoveringRoutine(){
+static void doRecoveringRoutine(){
   //keep turning in some way to see if the 
 }
 
-void doDefaultRoutine(){
+static void doDefaultRoutine(){
   navigationReset();
-
 }
 
 void doNavigationRoutine(STATE state) {
@@ -63,8 +198,11 @@ void doNavigationRoutine(STATE state) {
   case STATE::RECOVERING:
     doRecoveringRoutine();
     break;
-
-  default: //CALIBRATING, STOPPED, UNKNOWN,
+  
+  case STATE::CALIBRATING:
+  case STATE::STOPPED:
+  case STATE::UNKNOWN:
+  default:
     doDefaultRoutine();
     break;
   }

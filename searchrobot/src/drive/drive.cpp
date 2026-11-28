@@ -3,7 +3,6 @@
 
 #define COUNTS_PER_REV 960.0f
 #define WHEEL_DIMATER_MM 65.0f
-#define AXEL_LENGTH_MM 100.0f //placeholdervalue  
 #define MINIMUM_UPDATE_INTERVAL_MICRO_SECONDS 5000
 #define KP 1.0f
 #define KD 0.0f
@@ -76,7 +75,7 @@ MotorSignal driveGetMotorSignal(){
   return motorSignal;
 }
 
-void driveSetTargetMotorSpeed(long targetMotorSpeedLeft, long targetMotorSpeedRight){
+void driveSetTargetMotorSpeed(float targetMotorSpeedLeft, float targetMotorSpeedRight){
   targetMotorSpeedLeftMilliMeterPerSecond = targetMotorSpeedLeft;
   targetMotorSpeedRightMilliMeterPerSecond = targetMotorSpeedRight;
 }
@@ -111,8 +110,7 @@ void motorReset(){
   writeToRightMotor(0,0);
 }
 
-void doDefaultRoutine(STATE state){
-  //TODO: make so that steeringValue is uint8_t and how this is translated to left/right speed is more sophisticated, so that one wheel always stays at max speed, and diff over 255 goes to negative on the other wheel. Maybe even that one wheel switches direction to compensate.
+void doDefaultRoutine(STATE state){ 
   unsigned long currentTimeInMicroSeconds = micros();
   unsigned long deltaTimeInMicroSeconds = currentTimeInMicroSeconds - lastTimeWhenMeasuredDistanceInMicroSeconds;
   if ( deltaTimeInMicroSeconds >= MINIMUM_UPDATE_INTERVAL_MICRO_SECONDS){

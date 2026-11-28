@@ -26,11 +26,21 @@ void linesensorInit();
 
 void linesensorCalibrate();
 
-void doLineSensorRoutine(STATE state);
+void doLineSensorRoutine(STATE state, long deltaTime);
 
 LINE_FEATURE linesensorConsumeLineFeature();
 
 uint16_t linesensorGetPosition();
 
 float linesensorGetError();
+
+float linesensorGetControlSignal();
+
+bool linesensorIsDetectingLine();
+
+void linesensorSetFeatureDetectionStateToWatching();
+
+void linesensorSetFeatureDetectionStateToOff();
+
+LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState();
  

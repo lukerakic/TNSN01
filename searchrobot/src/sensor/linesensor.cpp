@@ -6,10 +6,10 @@
 #include <QTRSensors.h>
 
 #define BUFFER_SIZE 64
-#define DISTANCE_BETWEEN_SCANS_MM 1
+#define DISTANCE_BETWEEN_SCANS_MM 3
 #define SENSOR_COUNT 6
 #define CENTER_POSITION ((SENSOR_COUNT - 1) * 1000.0f / 2.0f)
-#define MINIMUM_CONSECUTIVE_ABNORMAL_ROWS 5
+#define MINIMUM_CONSECUTIVE_ABNORMAL_ROWS 3
 #define KP 1.0f
 #define KI 0.0f
 #define KD 0.00f
@@ -47,6 +47,11 @@ void linesensorReset(){
   memset(sensorValues, 0, sizeof(sensorValues));
   position = 0;
   lastAverageOdometryWhenPushedToBuffer = 0;
+
+  error = 0;
+  lastError = 0;
+  integralError = 0;
+  derivativeError = 0;
 }
 
 void linesensorCalibrate() {
@@ -157,7 +162,7 @@ LINE_FEATURE linesensorClassify(RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buff
   }
 }
 
-void doFollowingRoutine(){
+static void doFollowingRoutine(){
   LineSensorBufferRow row = buffer.getNewest();
   if (!lineSensorBufferRowIsAbnormalForStateFollowing(row)) {
     consecuiveAbnormalRows = 0;
@@ -171,7 +176,7 @@ void doFollowingRoutine(){
   linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING;
 }
 
-void doExamingRoutine(){
+static void doExamingRoutine(){
   LineSensorBufferRow row = buffer.getNewest();
   abnormalityStartIndex++;
   if (abnormalityStartIndex > (BUFFER_SIZE - 1)){
@@ -194,7 +199,7 @@ void doExamingRoutine(){
   linesensorReset();
 }
 
-void doLineSensorSubRoutine(STATE state){
+static void doLineSensorSubRoutine(STATE state){
   switch (state)
   {
   case STATE::FOLLOWING:

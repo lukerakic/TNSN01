@@ -6,7 +6,7 @@
 
 enum class INPUT_STATE{
     NAVIGATING,
-    STOPPED,
+    IDLE,
     CALIBRATING,
 };
 

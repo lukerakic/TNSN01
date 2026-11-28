@@ -7,6 +7,8 @@
 #define KP 1.0f
 #define KD 0.0f
 #define KI 0.0f
+#define FEED_FORWARD_K 0.72f //to be tunned
+#define FEED_FORWARD_DEAD_BAND 40.0f //to be tunned
 
 static unsigned long lastTimeWhenMeasuredDistanceInMicroSeconds = 0;
 
@@ -92,7 +94,6 @@ void driveSetTargetMotorSpeed(float targetMotorSpeedLeft, float targetMotorSpeed
   targetMotorSpeedRightMilliMeterPerSecond = targetMotorSpeedRight;
 }
 
-
 void driveUpdateActualMotorSpeed(long deltaTimeInMicroSeconds){
   noInterrupts();
   long leftEncoderTicksCopy = leftEncoderTicks;
@@ -129,6 +130,12 @@ void doStoppedRoutine(STATE state){
   motorReset();
 }
 
+static float feedforwardControlSignal(float targetSpeed){
+  if (targetSpeed == 0) return 0;
+  float dir = targetSpeed > 0 ? 1 : -1;
+  return dir * (FEED_FORWARD_DEAD_BAND + FEED_FORWARD_K * fabs(targetSpeed));
+}
+
 void doDefaultRoutine(STATE state){ 
   unsigned long currentTimeInMicroSeconds = micros();
   unsigned long deltaTimeInMicroSeconds = currentTimeInMicroSeconds - lastTimeWhenMeasuredDistanceInMicroSeconds;
@@ -139,16 +146,16 @@ void doDefaultRoutine(STATE state){
     errorLeftSpeed = targetMotorSpeedLeftMilliMeterPerSecond - actualMotorSpeedLeftMilliMeterPerSecond;
     errorRightSpeed = targetMotorSpeedRightMilliMeterPerSecond - actualMotorSpeedRightMilliMeterPerSecond;
 
-    accumulatedErrorLeftSpeed += errorLeftSpeed * deltaTimeInMicroSeconds;
-    accumulatedErrorRightSpeed += errorRightSpeed * deltaTimeInMicroSeconds;
+    accumulatedErrorLeftSpeed += errorLeftSpeed * deltaTimeInMicroSeconds / 1000000.0f;
+    accumulatedErrorRightSpeed += errorRightSpeed * deltaTimeInMicroSeconds / 1000000.0f;
 
     float derivativeErrorLeftSpeed = (errorLeftSpeed - lastErrorLeftSpeed) / deltaTimeInMicroSeconds;
     float derivativeErrorRightSpeed = (errorRightSpeed - lastErrorRightSpeed) / deltaTimeInMicroSeconds;
     lastErrorLeftSpeed = errorLeftSpeed;
     lastErrorRightSpeed = errorRightSpeed;
 
-    controlSignalLeft = constrain(KP * errorLeftSpeed + KI * accumulatedErrorLeftSpeed + KD * derivativeErrorLeftSpeed,-255, 255);
-    controlSignalRight = constrain(KP * errorRightSpeed + KI * accumulatedErrorRightSpeed + KD * derivativeErrorRightSpeed,-255, 255);
+    controlSignalLeft = constrain(feedforwardControlSignal(targetMotorSpeedLeftMilliMeterPerSecond) + KP * errorLeftSpeed + KI * accumulatedErrorLeftSpeed + KD * derivativeErrorLeftSpeed,-255, 255);
+    controlSignalRight = constrain(feedforwardControlSignal(targetMotorSpeedRightMilliMeterPerSecond) + KP * errorRightSpeed + KI * accumulatedErrorRightSpeed + KD * derivativeErrorRightSpeed,-255, 255);
 
     bool leftShouldBeZero = 
       targetMotorSpeedLeftMilliMeterPerSecond == 0 || 

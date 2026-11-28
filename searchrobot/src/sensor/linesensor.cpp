@@ -37,14 +37,14 @@ void linesensorInit() {
 }
 
 static void linesensorResetDetection(){
+  buffer.clear();
   abnormalityStartIndex = 0;
   consecuiveAbnormalRows = 0;
   capturedLineFeature = LINE_FEATURE::UNKNOWN;
 }
 
 void linesensorStart(){
-  buffer.clear();
- 
+  
   linesensorResetDetection();
 
   lastAverageOdometryWhenPushedToBuffer = driveGetAverageOdemetry();
@@ -100,12 +100,13 @@ float linesensorGetControlSignal(){
   return KP * linesensorGetError() + KD * derivativeError;
 }
 
-bool linesensorIsDetectingLine(){
-  bool linesensorIsDetectingLine = true;
+bool linesensorIsLineVisable(){
+  if (buffer.size() < MINIMUM_CONSECUTIVE_ABNORMAL_ROWS) return true;
+  bool linesensorIsLineVisable = false;
   for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ABNORMAL_ROWS; i++){ 
-    linesensorIsDetectingLine = linesensorIsDetectingLine && buffer.getElementAtIndexBeforeNewest(i).anyIsDark();
+    linesensorIsLineVisable = linesensorIsLineVisable || buffer.getElementAtIndexBeforeNewest(i).anyIsDark();
   }
-  return linesensorIsDetectingLine;
+  return linesensorIsLineVisable;
 }
 
 static bool lineSensorBufferRowIsAbnormalForStateWatching(LineSensorBufferRow row){
@@ -169,7 +170,7 @@ static void doWatchingRoutine(){
   if (!(consecuiveAbnormalRows >= MINIMUM_CONSECUTIVE_ABNORMAL_ROWS)){
     return;
   }
-  abnormalityStartIndex + MINIMUM_CONSECUTIVE_ABNORMAL_ROWS;
+  abnormalityStartIndex = MINIMUM_CONSECUTIVE_ABNORMAL_ROWS;
   linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING;
 }
 

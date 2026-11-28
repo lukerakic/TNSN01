@@ -36,7 +36,7 @@ float linesensorGetError();
 
 float linesensorGetControlSignal();
 
-bool linesensorIsDetectingLine();
+bool linesensorIsLineVisable();
 
 void linesensorSetFeatureDetectionStateToWatching();
 

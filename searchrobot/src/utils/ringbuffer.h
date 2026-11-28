@@ -9,6 +9,7 @@ class RingBuffer{
         void push(T value){
             buffer[lastIndex] = value;
             lastIndex = (lastIndex + 1) & (SIZE - 1);
+            numberOfElements = numberOfElements < SIZE ? numberOfElements + 1 : numberOfElements;
         }
 
         T getNewest() const{
@@ -19,11 +20,16 @@ class RingBuffer{
             return buffer[((lastIndex - 1) - i) & (SIZE - 1)];
         }
 
+        uint8_t size() const{
+            return numberOfElements;
+        }
+
         void clear(){
             *this = RingBuffer{};
         }
 
     private:
         uint8_t lastIndex = 0;
+        uint8_t numberOfElements = 0;
         T buffer[SIZE] = {}; //Set all index in array to T's default value
 };

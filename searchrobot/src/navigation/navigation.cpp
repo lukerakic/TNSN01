@@ -75,7 +75,7 @@ static void doFollowingRoutine() {
     navigationTransitionToState(STATE::EXAMING);
     return;
   }
-  if (!linesensorIsDetectingLine()){
+  if (!linesensorIsLineVisable()){
     navigationTransitionToState(STATE::RECOVERING);
     return;
   }

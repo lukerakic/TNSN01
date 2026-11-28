@@ -92,22 +92,18 @@ void driveSetTargetMotorSpeed(float targetMotorSpeedLeft, float targetMotorSpeed
   targetMotorSpeedRightMilliMeterPerSecond = targetMotorSpeedRight;
 }
 
-void doStoppedRoutine(STATE state){
-  targetMotorSpeedLeftMilliMeterPerSecond = 0;
-  targetMotorSpeedRightMilliMeterPerSecond = 0; 
-}
 
 void driveUpdateActualMotorSpeed(long deltaTimeInMicroSeconds){
   noInterrupts();
   long leftEncoderTicksCopy = leftEncoderTicks;
   long rightEncoderTicksCopy = rightEncoderTicks;  
   interrupts();
-
+  
   long leftTickDiffrence = leftEncoderTicksCopy - lastLeftEncoderTicks;
   long rightTickDiffrence = rightEncoderTicksCopy - lastRightEncoderTicks;
   lastLeftEncoderTicks = leftEncoderTicksCopy;
   lastRightEncoderTicks = rightEncoderTicksCopy;
-
+  
   actualMotorSpeedLeftMilliMeterPerSecond = convertTickToMilliMeter(leftTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
   actualMotorSpeedRightMilliMeterPerSecond = convertTickToMilliMeter(rightTickDiffrence) / (deltaTimeInMicroSeconds / 1000000.0f);
 }
@@ -125,6 +121,12 @@ void writeToRightMotor(uint8_t valueRightGoForward, uint8_t valueRightGoBackward
 void motorReset(){
   writeToLeftMotor(0,0);
   writeToRightMotor(0,0);
+}
+
+void doStoppedRoutine(STATE state){
+  targetMotorSpeedLeftMilliMeterPerSecond = 0;
+  targetMotorSpeedRightMilliMeterPerSecond = 0;
+  motorReset();
 }
 
 void doDefaultRoutine(STATE state){ 

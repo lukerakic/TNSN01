@@ -26,7 +26,7 @@ void linesensorInit();
 
 void linesensorCalibrate();
 
-void doLineSensorRoutine(STATE state, long deltaTime);
+void doLineSensorRoutine(STATE state);
 
 LINE_FEATURE linesensorConsumeLineFeature();
 

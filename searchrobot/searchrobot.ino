@@ -8,9 +8,6 @@
 #define DEBUG false
 #define PRINT_INTERVAL_MILLI_SECONDS 50
 
-static long currentTime = 0;
-static long lastTime = 0;
-
 template <typename T>
 void debugSerialPrint(const T &value){
   if (DEBUG) {
@@ -86,17 +83,9 @@ void doMainRoutine(STATE state){
 
 void loop() {
   userInputUpdateStatus();
-  STATE currentStateCopy = stateGetState();
+  STATE currentStateCopy = stateGetState();  
 
-  if (lastTime != 0){ //make first loop lastTime is staggered once.
-    lastTime = currentTime;
-  }
-  currentTime = micros();
-
-  long deltaTimeMicros = currentTime - lastTime;
-  
-
-  doLineSensorRoutine(currentStateCopy, deltaTimeMicros);
+  doLineSensorRoutine(currentStateCopy);
 
   doMainRoutine(currentStateCopy);
 

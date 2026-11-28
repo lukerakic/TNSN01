@@ -11,7 +11,6 @@
 #define CENTER_POSITION ((SENSOR_COUNT - 1) * 1000.0f / 2.0f)
 #define MINIMUM_CONSECUTIVE_ABNORMAL_ROWS 3
 #define KP 1.0f
-#define KI 0.0f
 #define KD 0.00f
 #define D_FILTER 0.3f
 
@@ -19,9 +18,7 @@ static QTRSensors qtr;
 static uint16_t sensorValues[SENSOR_COUNT];
 static uint16_t position = 0;
 
-static float error = 0;
 static float lastError = 0; //helper to caluclate derivative
-static float integralError = 0;
 static float derivativeError = 0;
 
 static RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer;
@@ -44,13 +41,9 @@ void linesensorReset(){
   buffer.clear();
   abnormalityStartIndex = 0;
   consecuiveAbnormalRows = 0;
-  memset(sensorValues, 0, sizeof(sensorValues));
-  position = 0;
   lastAverageOdometryWhenPushedToBuffer = 0;
 
-  error = 0;
-  lastError = 0;
-  integralError = 0;
+  lastError = linesensorGetError();
   derivativeError = 0;
 }
 
@@ -58,12 +51,15 @@ void linesensorCalibrate() {
   qtr.calibrate();
 }
 
-void linesensorUpdateControlSignals(long deltaTime){
+static void linesensorUpdatePosition(){
   position = qtr.readLineBlack(sensorValues);
-  lastError = error;
-  error = linesensorGetError();
-  integralError += error * deltaTime;
-  derivativeError = (error - lastError) / deltaTime;
+}
+
+static void linesensorUpdateDerivateError(float deltaAverageOdometry){
+  float currentError = linesensorGetError();
+  float rawDerivativeError = (currentError - lastError) / deltaAverageOdometry;
+  lastError = currentError;
+  derivativeError += D_FILTER * (rawDerivativeError - derivativeError);
 }
 
 LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState(){
@@ -100,7 +96,7 @@ float linesensorGetError() {
 }
 
 float linesensorGetControlSignal(){
-  return KP * error + KI * integralError + KD * derivativeError;
+  return KP * linesensorGetError() + KD * derivativeError;
 }
 
 bool linesensorIsDetectingLine(){
@@ -216,18 +212,21 @@ static void doLineSensorSubRoutine(STATE state){
   }
 }
 
-void doLineSensorRoutine(STATE state, long deltaTime) {
+void doLineSensorRoutine(STATE state) {
   if (state != lastState) {
     lastState = state;
     linesensorReset();
   }
   
-  linesensorUpdateControlSignals(deltaTime);
+  linesensorUpdatePosition();
 
   float currentAverageOdometry = driveGetAverageOdemetry();
+  float deltaOdometry = currentAverageOdometry - lastAverageOdometryWhenPushedToBuffer;
 
-  if (currentAverageOdometry - lastAverageOdometryWhenPushedToBuffer >= DISTANCE_BETWEEN_SCANS_MM){
+  if (deltaOdometry >= DISTANCE_BETWEEN_SCANS_MM){
+    linesensorUpdateDerivateError(deltaOdometry);
     lastAverageOdometryWhenPushedToBuffer = currentAverageOdometry;
+
     LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
     buffer.push(row);
 

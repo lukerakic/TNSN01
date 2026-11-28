@@ -21,7 +21,39 @@ static float speedAdjustmentValue = 1.0;
 static float currentAngleOffsetFromAnchorDirection = 0.0;
 static Odometry lastOdometryForAngleCalculation = {0.0, 0.0};
 static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
+
+static unsigned long stateEntryTimeInMilliSeconds = 0;
  
+
+static void navigationTransitionToState(STATE state){
+  stateSetState(state);
+  stateEntryTimeInMilliSeconds = millis();
+  
+  switch (state)
+  {
+    case STATE::FOLLOWING:
+    speedAdjustmentValue = 1.0;
+    linesensorSetFeatureDetectionStateToWatching();
+    break;
+    
+    case STATE::EXAMING:
+    speedAdjustmentValue = 0.1;
+    break;
+    
+    case STATE::TURNING:
+    linesensorSetFeatureDetectionStateToOff();
+    currentAngleOffsetFromAnchorDirection = 0.0;
+    lastOdometryForAngleCalculation = driveGetOdometry();
+    break;
+    
+    case STATE::RECOVERING:
+    case STATE::STOPPED:
+    case STATE::UNKNOWN:
+    default:
+    break;
+  }
+}
+
 void navigationStart() {
   currentCoordinate = START_CELL_COORDINATE;
   currentHeading = DIRECTIONS::WEST;
@@ -32,18 +64,17 @@ void navigationStart() {
   lastOdometryForAngleCalculation = driveGetOdometry();
   plannedTurnAction = TURN_ACTION::STRAIGHT;
 
-  stateSetState(STATE::FOLLOWING);
+  navigationTransitionToState(STATE::FOLLOWING);
 }
  
 static void doFollowingRoutine() {
   LINE_SENSOR_FEATURE_DETECTION_STATE lineSensorState = linesensorGetFeatureDetectionState();
   if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING || lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
-    speedAdjustmentValue = 0.1;
-    stateSetState(STATE::EXAMING);
+    navigationTransitionToState(STATE::EXAMING);
     return;
   }
   if (!linesensorIsDetectingLine()){
-    stateSetState(STATE::RECOVERING);
+    navigationTransitionToState(STATE::RECOVERING);
     return;
   }
 
@@ -137,8 +168,7 @@ static void doExamingRoutine(){
   if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
     LINE_FEATURE capturedLineFeature = linesensorConsumeLineFeature();
     planActionsFromFeature(capturedLineFeature);
-    linesensorSetFeatureDetectionStateToOff();
-    stateSetState(STATE::TURNING);
+    navigationTransitionToState(STATE::TURNING);
   }
   
 }
@@ -170,9 +200,7 @@ static void doTurningRoutine(){
   }
 
   if (doneTurning){
-    linesensorSetFeatureDetectionStateToWatching();
-    speedAdjustmentValue = 1.0;
-    stateSetState(STATE::FOLLOWING);
+    navigationTransitionToState(STATE::FOLLOWING);
   }
 }
 

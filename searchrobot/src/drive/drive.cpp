@@ -150,6 +150,21 @@ void doDefaultRoutine(STATE state){
     controlSignalLeft = constrain(KP * errorLeftSpeed + KI * accumulatedErrorLeftSpeed + KD * derivativeErrorLeftSpeed,-255, 255);
     controlSignalRight = constrain(KP * errorRightSpeed + KI * accumulatedErrorRightSpeed + KD * derivativeErrorRightSpeed,-255, 255);
 
+    bool leftShouldBeZero = 
+      targetMotorSpeedLeftMilliMeterPerSecond == 0 || 
+      (targetMotorSpeedLeftMilliMeterPerSecond * controlSignalLeft < 0);
+    
+    bool rightShouldBeZero = 
+      targetMotorSpeedRightMilliMeterPerSecond == 0 || 
+      (targetMotorSpeedRightMilliMeterPerSecond * controlSignalRight < 0);
+
+    if (leftShouldBeZero){
+      controlSignalLeft = 0;
+    }
+    if (rightShouldBeZero){
+      controlSignalRight = 0;
+    }
+
     //WRITE NEW:
     if (controlSignalLeft > 0 ) {
       leftDirectionSign = 1;

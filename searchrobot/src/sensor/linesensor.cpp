@@ -9,7 +9,10 @@
 #define DISTANCE_BETWEEN_SCANS_MM 3
 #define SENSOR_COUNT 6
 #define CENTER_POSITION ((SENSOR_COUNT - 1) * 1000.0f / 2.0f)
-#define MINIMUM_CONSECUTIVE_ABNORMAL_ROWS 3
+#define MINIMUM_CONSECUTIVE_ROWS 3
+#define MINIMUM_BRANCH_MM 12
+#define MINIMUM_BRANCH_ROWS (MINIMUM_BRANCH_MM / DISTANCE_BETWEEN_SCANS_MM)
+
 #define KP 1.0f
 #define KD 0.00f
 #define D_FILTER 0.3f
@@ -24,8 +27,8 @@ static float derivativeError = 0;
 static RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer;
 
 static float lastAverageOdometryWhenPushedToBuffer = 0;
-static uint8_t consecuiveAbnormalRows = 0;
-static uint8_t abnormalityStartIndex = 0;
+static uint8_t consecutiveMatchingRows = 0;
+static uint8_t rowsSinceFeatureStart = 0;
 
 
 static LINE_FEATURE capturedLineFeature = LINE_FEATURE::UNKNOWN;
@@ -38,8 +41,8 @@ void linesensorInit() {
 
 static void linesensorResetDetection(){
   buffer.clear();
-  abnormalityStartIndex = 0;
-  consecuiveAbnormalRows = 0;
+  rowsSinceFeatureStart = 0;
+  consecutiveMatchingRows = 0;
   capturedLineFeature = LINE_FEATURE::UNKNOWN;
 }
 
@@ -101,40 +104,45 @@ float linesensorGetControlSignal(){
 }
 
 bool linesensorIsLineVisable(){
-  if (buffer.size() < MINIMUM_CONSECUTIVE_ABNORMAL_ROWS) return true;
+  if (buffer.size() < MINIMUM_CONSECUTIVE_ROWS) return true;
   bool linesensorIsLineVisable = false;
-  for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ABNORMAL_ROWS; i++){ 
+  for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ROWS; i++){ 
     linesensorIsLineVisable = linesensorIsLineVisable || buffer.getElementAtIndexBeforeNewest(i).anyIsDark();
   }
   return linesensorIsLineVisable;
 }
 
-static bool lineSensorBufferRowIsAbnormalForStateWatching(LineSensorBufferRow row){
+static bool lineSensorBufferRowIsFeatureStart(LineSensorBufferRow row){
   return 
     (row.centerIsDark() && (row.leftIsDark() || row.rightIsDark())) || //turn or junction or crossing starts
     row.allIsLight(); //line missing  
 }
 
-static bool lineSensorBufferRowIsAbnormalForStateRecording(LineSensorBufferRow row){
+static bool lineSensorBufferRowIsFeatureEnd(LineSensorBufferRow row){
   return
     (row.centerIsDark() && !row.leftIsDark() && !row.rightIsDark()) || //line found - turn or junction or crossing end
     row.allIsLight(); //line missing
 }
 
-static LINE_FEATURE linesensorClassify(RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer){
+static LINE_FEATURE linesensorClassify(){
   //Check if continous forward:
-  bool lineContinousForward = true;
-  for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ABNORMAL_ROWS; i++){ 
-    lineContinousForward = lineContinousForward && buffer.getElementAtIndexBeforeNewest(i).centerIsDark();
+  uint8_t numberOfRowsWhereCenterDark = 0;
+  for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ROWS; i++){ 
+    if (buffer.getElementAtIndexBeforeNewest(i).centerIsDark()) numberOfRowsWhereCenterDark++;
   }
 
   //Check if continous left and/or right:
-  bool lineContinousLeft = true;
-  bool lineContinousRight = true;
-  for(uint8_t i = MINIMUM_CONSECUTIVE_ABNORMAL_ROWS; i < abnormalityStartIndex; i++){ //see if the line continoues to the left and or right
-    lineContinousLeft = lineContinousLeft && buffer.getElementAtIndexBeforeNewest(i).leftIsDark();
-    lineContinousRight = lineContinousRight && buffer.getElementAtIndexBeforeNewest(i).rightIsDark();
+  uint8_t numberOfRowsWhereLeftDark = 0;
+  uint8_t numberOfRowsWhereRightDark = 0;
+  for(uint8_t i = MINIMUM_CONSECUTIVE_ROWS; i < rowsSinceFeatureStart; i++){ //see if the line continoues to the left and or right
+    LineSensorBufferRow row = buffer.getElementAtIndexBeforeNewest(i);
+    if (row.leftIsDark()) numberOfRowsWhereLeftDark++;
+    if (row.rightIsDark()) numberOfRowsWhereRightDark++;
   }
+
+  bool lineContinousForward = numberOfRowsWhereCenterDark == MINIMUM_CONSECUTIVE_ROWS;
+  bool lineContinousLeft    = numberOfRowsWhereLeftDark >= MINIMUM_BRANCH_ROWS;
+  bool lineContinousRight   = numberOfRowsWhereRightDark >= MINIMUM_BRANCH_ROWS;
 
   //Classify:
   if (lineContinousForward){ // ┿ ┫ ┣ ┃
@@ -162,36 +170,37 @@ static LINE_FEATURE linesensorClassify(RingBuffer<LineSensorBufferRow,BUFFER_SIZ
 
 static void doWatchingRoutine(){
   LineSensorBufferRow row = buffer.getNewest();
-  if (!lineSensorBufferRowIsAbnormalForStateWatching(row)) {
-    consecuiveAbnormalRows = 0;
+  if (!lineSensorBufferRowIsFeatureStart(row)) {
+    consecutiveMatchingRows = 0;
     return;
   } 
-  consecuiveAbnormalRows++;
-  if (!(consecuiveAbnormalRows >= MINIMUM_CONSECUTIVE_ABNORMAL_ROWS)){
+  consecutiveMatchingRows++;
+  if (!(consecutiveMatchingRows >= MINIMUM_CONSECUTIVE_ROWS)){
     return;
   }
-  abnormalityStartIndex = MINIMUM_CONSECUTIVE_ABNORMAL_ROWS;
+  consecutiveMatchingRows = 0;
+  rowsSinceFeatureStart = MINIMUM_CONSECUTIVE_ROWS;
   linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING;
 }
 
 static void doRecordingRoutine(){
   LineSensorBufferRow row = buffer.getNewest();
-  abnormalityStartIndex++;
-  if (abnormalityStartIndex > (BUFFER_SIZE - 1)){
+  rowsSinceFeatureStart++;
+  if (rowsSinceFeatureStart > (BUFFER_SIZE - 1)){
     linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
     return;
   }
 
-  if (!lineSensorBufferRowIsAbnormalForStateRecording(row)) {
-    consecuiveAbnormalRows = 0;
+  if (!lineSensorBufferRowIsFeatureEnd(row)) {
+    consecutiveMatchingRows = 0;
     return;
   } 
-  consecuiveAbnormalRows++;
+  consecutiveMatchingRows++;
 
-  if (!(consecuiveAbnormalRows >= MINIMUM_CONSECUTIVE_ABNORMAL_ROWS)){
+  if (!(consecutiveMatchingRows >= MINIMUM_CONSECUTIVE_ROWS)){
     return;
   }
-  capturedLineFeature = linesensorClassify(buffer);
+  capturedLineFeature = linesensorClassify();
   linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED;
 }
 

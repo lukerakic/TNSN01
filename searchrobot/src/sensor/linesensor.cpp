@@ -27,7 +27,6 @@ static float lastAverageOdometryWhenPushedToBuffer = 0;
 static uint8_t consecuiveAbnormalRows = 0;
 static uint8_t abnormalityStartIndex = 0;
 
-static STATE lastState = STATE::UNKNOWN;
 
 static LINE_FEATURE capturedLineFeature = LINE_FEATURE::UNKNOWN;
 static LINE_SENSOR_FEATURE_DETECTION_STATE linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
@@ -37,12 +36,18 @@ void linesensorInit() {
   qtr.setSensorPins((const uint8_t[]){A5, A4, A3, A2, A1, A0}, SENSOR_COUNT);
 }
 
-void linesensorReset(){
-  buffer.clear();
+static void linesensorResetDetection(){
   abnormalityStartIndex = 0;
   consecuiveAbnormalRows = 0;
-  lastAverageOdometryWhenPushedToBuffer = 0;
+  capturedLineFeature = LINE_FEATURE::UNKNOWN;
+}
 
+void linesensorStart(){
+  buffer.clear();
+ 
+  linesensorResetDetection();
+
+  lastAverageOdometryWhenPushedToBuffer = driveGetAverageOdemetry();
   lastError = linesensorGetError();
   derivativeError = 0;
 }
@@ -67,21 +72,17 @@ LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState(){
 }
 
 void linesensorSetFeatureDetectionStateToWatching(){
-  if (linesensorFeatureDetectionState == LINE_SENSOR_FEATURE_DETECTION_STATE::OFF){
-    linesensorReset();
-    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING;
-  }
+  linesensorResetDetection();
+  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING;
 }
 
 void linesensorSetFeatureDetectionStateToOff(){
-  if (linesensorFeatureDetectionState == LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING){
-    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
-  }
+  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
 }
 
 LINE_FEATURE linesensorConsumeLineFeature(){
   if (linesensorFeatureDetectionState != LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED) return LINE_FEATURE::UNKNOWN;
-  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING;
+  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
   LINE_FEATURE result = capturedLineFeature;
   capturedLineFeature = LINE_FEATURE::UNKNOWN;
   return result;
@@ -107,19 +108,19 @@ bool linesensorIsDetectingLine(){
   return linesensorIsDetectingLine;
 }
 
-bool lineSensorBufferRowIsAbnormalForStateFollowing(LineSensorBufferRow row){
+static bool lineSensorBufferRowIsAbnormalForStateWatching(LineSensorBufferRow row){
   return 
     (row.centerIsDark() && (row.leftIsDark() || row.rightIsDark())) || //turn or junction or crossing starts
     row.allIsLight(); //line missing  
 }
 
-bool lineSensorBufferRowIsAbnormalForStateExaming(LineSensorBufferRow row){
+static bool lineSensorBufferRowIsAbnormalForStateRecording(LineSensorBufferRow row){
   return
     (row.centerIsDark() && !row.leftIsDark() && !row.rightIsDark()) || //line found - turn or junction or crossing end
     row.allIsLight(); //line missing
 }
 
-LINE_FEATURE linesensorClassify(RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer){
+static LINE_FEATURE linesensorClassify(RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer){
   //Check if continous forward:
   bool lineContinousForward = true;
   for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ABNORMAL_ROWS; i++){ 
@@ -158,9 +159,9 @@ LINE_FEATURE linesensorClassify(RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buff
   }
 }
 
-static void doFollowingRoutine(){
+static void doWatchingRoutine(){
   LineSensorBufferRow row = buffer.getNewest();
-  if (!lineSensorBufferRowIsAbnormalForStateFollowing(row)) {
+  if (!lineSensorBufferRowIsAbnormalForStateWatching(row)) {
     consecuiveAbnormalRows = 0;
     return;
   } 
@@ -172,7 +173,7 @@ static void doFollowingRoutine(){
   linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING;
 }
 
-static void doExamingRoutine(){
+static void doRecordingRoutine(){
   LineSensorBufferRow row = buffer.getNewest();
   abnormalityStartIndex++;
   if (abnormalityStartIndex > (BUFFER_SIZE - 1)){
@@ -180,7 +181,7 @@ static void doExamingRoutine(){
     return;
   }
 
-  if (!lineSensorBufferRowIsAbnormalForStateExaming(row)) {
+  if (!lineSensorBufferRowIsAbnormalForStateRecording(row)) {
     consecuiveAbnormalRows = 0;
     return;
   } 
@@ -191,33 +192,26 @@ static void doExamingRoutine(){
   }
   capturedLineFeature = linesensorClassify(buffer);
   linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED;
-
-  linesensorReset();
 }
 
-static void doLineSensorSubRoutine(STATE state){
-  switch (state)
+static void doLineSensorSubRoutine(){
+  switch (linesensorFeatureDetectionState)
   {
-  case STATE::FOLLOWING:
-    doFollowingRoutine();
+  case LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING:
+    doWatchingRoutine();
     break;
   
-  case STATE::EXAMING:  
-    doExamingRoutine();
+  case LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING:  
+    doRecordingRoutine();
     break;
 
   default:
-    linesensorReset();
+    //nothing
     break;
   }
 }
 
-void doLineSensorRoutine(STATE state) {
-  if (state != lastState) {
-    lastState = state;
-    linesensorReset();
-  }
-  
+void doLineSensorRoutine() {  
   linesensorUpdatePosition();
 
   float currentAverageOdometry = driveGetAverageOdemetry();
@@ -230,6 +224,6 @@ void doLineSensorRoutine(STATE state) {
     LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
     buffer.push(row);
 
-    doLineSensorSubRoutine(state);
+    doLineSensorSubRoutine();
   }
 }

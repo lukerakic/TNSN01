@@ -82,7 +82,7 @@ void doMainRoutine(INPUT_STATE inputState){
   case INPUT_STATE::NAVIGATING:
   {
     STATE currentStateCopy = stateGetState();  
-    doLineSensorRoutine(currentStateCopy);
+    doLineSensorRoutine();
     doNavigationRoutine(currentStateCopy);
     doDriveRoutine(currentStateCopy);
   }

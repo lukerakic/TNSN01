@@ -64,6 +64,8 @@ void navigationStart() {
   lastOdometryForAngleCalculation = driveGetOdometry();
   plannedTurnAction = TURN_ACTION::STRAIGHT;
 
+  linesensorStart();
+
   navigationTransitionToState(STATE::FOLLOWING);
 }
  
@@ -205,6 +207,7 @@ static void doTurningRoutine(){
 }
 
 static void doRecoveringRoutine(){
+  navigationTransitionToState(STATE::STOPPED);
   //keep turning in some way to see if the line is seen again.
 }
 

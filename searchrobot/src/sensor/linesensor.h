@@ -26,7 +26,7 @@ void linesensorInit();
 
 void linesensorCalibrate();
 
-void doLineSensorRoutine(STATE state);
+void doLineSensorRoutine();
 
 LINE_FEATURE linesensorConsumeLineFeature();
 
@@ -43,4 +43,6 @@ void linesensorSetFeatureDetectionStateToWatching();
 void linesensorSetFeatureDetectionStateToOff();
 
 LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState();
+
+void linesensorStart();
  

@@ -72,6 +72,17 @@ Odometry driveGetOdometry() {
   return odometry;
 }
 
+EncoderTicks driveGetEncoderTicks() {
+  noInterrupts();
+  long leftEncoderTicksCopy = leftEncoderTicks;
+  long rightEncoderTicksCopy = rightEncoderTicks;
+  interrupts();
+
+  EncoderTicks encoderTicks = {leftEncoderTicksCopy, rightEncoderTicksCopy};
+
+  return encoderTicks;
+}
+
 float driveGetAverageOdemetry(){
   noInterrupts();
   long leftEncoderTicksCopy = leftEncoderTicks;

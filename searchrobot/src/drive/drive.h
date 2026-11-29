@@ -15,6 +15,11 @@ struct Odometry {
     float rightMotorDistanceMilliMeter;
 };
 
+struct EncoderTicks {
+    long leftEncoderTicks;
+    long rightEncoderTicks;
+};
+
 struct Speed {
     float targetMotorSpeedLeftMilliMeterPerSecond;
     float targetMotorSpeedRightMilliMeterPerSecond;
@@ -36,6 +41,8 @@ struct MotorSignal{
 void driveInit();
 
 Odometry driveGetOdometry();
+
+EncoderTicks driveGetEncoderTicks();
 
 Speed driveGetMotorSpeed();
 

@@ -4,57 +4,7 @@
 #include "src/input/user_input.h"
 #include "src/navigation/navigation.h"
 #include "src/utils/state.h"
-
-#define DEBUG false
-#define PRINT_INTERVAL_MILLI_SECONDS 50
-
-template <typename T>
-void debugSerialPrint(const T &value){
-  if (DEBUG) {
-    Serial.print(value);
-  }
-}
-
-template <typename T>
-void debugSerialPrintLn(const T &value){
-  if (DEBUG) {
-    Serial.println(value);
-  }
-}
-
-void printTelemetry(void) {
-  static unsigned long currentTimePrint = 0;
-  static unsigned long lastPrint = 0;
-
-  currentTimePrint = millis();
-
-  if (currentTimePrint - lastPrint >= PRINT_INTERVAL_MILLI_SECONDS) {
-    lastPrint = currentTimePrint;
-    Odometry odometry = driveGetOdometry();
-    Speed speed = driveGetMotorSpeed();
-
-    Serial.print("Time ms: ");
-    Serial.print(currentTimePrint);
-    Serial.print("   STATE: ");
-    Serial.print(stateToString(stateGetState()));
-    Serial.print("   Left mm: ");
-    Serial.print(odometry.leftMotorDistanceMilliMeter);
-    Serial.print("   Right mm: ");
-    Serial.print(odometry.rightMotorDistanceMilliMeter);
-    Serial.print("   linePosition: ");
-    Serial.print(linesensorGetPosition());
-    Serial.print("   lineError: ");
-    Serial.print(linesensorGetError(), 3);
-    Serial.print("   targetMotorSpeedLeft: ");
-    Serial.print(speed.targetMotorSpeedLeftMilliMeterPerSecond);
-    Serial.print("   targetMotorSpeedRight: ");
-    Serial.print(speed.targetMotorSpeedRightMilliMeterPerSecond);
-    Serial.print("   actualMotorSpeedLeft: ");
-    Serial.print(speed.actualMotorSpeedLeftMilliMeterPerSecond);
-    Serial.print("   actualMotorSpeedRight: ");
-    Serial.println(speed.actualMotorSpeedRightMilliMeterPerSecond);
-  }
-}
+#include "src/utils/debug.h"
 
 void setup() {
   Serial.begin(9600);
@@ -95,6 +45,7 @@ void doMainRoutine(MODE inputState){
 }
 
 void loop() {
+  unsigned long loopStartTimeInMicroSeconds = micros();
   userInputUpdateStatus();
   static MODE lastInputState = MODE::IDLE;
   MODE currentInputState = userInputGetState();
@@ -104,7 +55,8 @@ void loop() {
 
   
   if (DEBUG) {
-    printTelemetry();
+    debugPrintTelemetry();
+    debugReportLoopDuration(micros() - loopStartTimeInMicroSeconds);
   }
 }
 

@@ -1,4 +1,3 @@
-#pragma once
 #include "navigation.h"
 #include "../sensor/linesensor.h"
 #include "../drive/drive.h"

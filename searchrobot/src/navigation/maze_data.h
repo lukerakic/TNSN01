@@ -1,6 +1,3 @@
-#ifndef MAZE_DATA_H
-#define MAZE_DATA_H
-
 #pragma once
 #include <stdint.h>
 #include "cell.h"
@@ -30,5 +27,3 @@ Coordinate neighborCoordinate(Coordinate cord, DIRECTIONS d);
 int8_t neighborIndex(Coordinate cord, DIRECTIONS d);
 
 const Cell* neighborCell(Coordinate cord, DIRECTIONS d);
-
-#endif

@@ -149,7 +149,7 @@ static float feedforwardControlSignal(float targetSpeed){
   return dir * (FEED_FORWARD_DEAD_BAND + FEED_FORWARD_K * fabs(targetSpeed));
 }
 
-void doDefaultRoutine(STATE state){ 
+void doDefaultRoutine(){ 
   unsigned long currentTimeInMicroSeconds = micros();
   unsigned long deltaTimeInMicroSeconds = currentTimeInMicroSeconds - lastTimeWhenMeasuredDistanceInMicroSeconds;
   if ( deltaTimeInMicroSeconds >= MINIMUM_UPDATE_INTERVAL_MICRO_SECONDS){
@@ -227,7 +227,7 @@ void doDriveRoutine(STATE state) {
     break;
   
   default:
-    doDefaultRoutine(state);
+    doDefaultRoutine();
     break;
   }
 }

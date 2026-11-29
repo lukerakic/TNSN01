@@ -2,8 +2,8 @@
 #include <Arduino.h>
 
 #define SENSORS_PER_ROW 6
-#define DARK_ABOVE 600;
-#define LIGHT_BELOW 400;
+#define DARK_ABOVE 600
+#define LIGHT_BELOW 400
 
 class LineSensorBufferRow {
 public:
@@ -15,23 +15,23 @@ public:
     bits |= (1 << position);
   }
 
-  bool leftIsDark(){
+  bool leftIsDark() const {
     return isDark(5);
   }
 
-  bool rightIsDark(){
+  bool rightIsDark() const {
     return isDark(0);
   }
 
-  bool centerIsDark(){
+  bool centerIsDark() const {
     return isDark(3) || isDark(2);
   }
 
-  bool anyIsDark(){
+  bool anyIsDark() const {
     return isDark(5) || isDark(4) || isDark(3) || isDark(2) || isDark(1) || isDark(0);
   }
 
-  bool allIsLight(){
+  bool allIsLight() const {
     return !isDark(5) && !isDark(4) && !isDark(3) && !isDark(2) && !isDark(1) && !isDark(0);
   }
 

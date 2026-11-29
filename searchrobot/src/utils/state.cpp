@@ -10,7 +10,7 @@ void stateSetState(STATE newState){
     state = newState;
 }
 
-char* stateToString(STATE state) {
+const char* stateToString(STATE state) {
     switch (state) {
         case STATE::FOLLOWING:   return "FOLLOWING";
         case STATE::EXAMING:     return "EXAMING";

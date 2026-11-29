@@ -14,5 +14,5 @@ STATE stateGetState();
 
 void stateSetState(STATE newState);
 
-char* stateToString(STATE state);
+const char* stateToString(STATE state);
 

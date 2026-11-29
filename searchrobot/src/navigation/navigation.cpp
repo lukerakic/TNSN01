@@ -51,7 +51,7 @@ static void navigationTransitionToState(STATE state){
   switch (state)
   {
     case STATE::FOLLOWING:
-      linesensorSetFeatureDetectionStateToWatching();
+      linesensorArmDetector();
       break;
     
     case STATE::EXAMING:
@@ -62,7 +62,7 @@ static void navigationTransitionToState(STATE state){
       break;
     
     case STATE::TURNING:
-      linesensorSetFeatureDetectionStateToOff();
+      linesensorDisarmDetector();
       currentAngleOffsetFromAnchorDirection = 0.0f;
       lastOdometryForAngleCalculation = driveGetOdometry();
       break;
@@ -120,8 +120,8 @@ void navigationStart() {
 }
  
 static void doFollowingRoutine() {
-  LINE_SENSOR_FEATURE_DETECTION_STATE lineSensorState = linesensorGetFeatureDetectionState();
-  if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING || lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
+  DETECTOR_PHASE lineSensorDetectorPhase = linesensorGetDetectorPhase();
+  if (lineSensorDetectorPhase == DETECTOR_PHASE::RECORDING || lineSensorDetectorPhase == DETECTOR_PHASE::CAPTURED){
     navigationTransitionToState(STATE::EXAMING);
     return;
   }
@@ -260,13 +260,13 @@ void planActionsFromFeature(LINE_FEATURE feature){
 }
 
 static void doExamingRoutine(){
-  LINE_SENSOR_FEATURE_DETECTION_STATE lineSensorState = linesensorGetFeatureDetectionState();
-  if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING){
+  DETECTOR_PHASE lineSensorDetectorPhase = linesensorGetDetectorPhase();
+  if (lineSensorDetectorPhase == DETECTOR_PHASE::RECORDING){
     driveSetTargetMotorSpeed(EXAMING_SPEED_MM_PER_SECOND, EXAMING_SPEED_MM_PER_SECOND); //go same direction as before.
     return; //just wait until got captured
   }
 
-  if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
+  if (lineSensorDetectorPhase == DETECTOR_PHASE::CAPTURED){
     LINE_FEATURE capturedLineFeature = linesensorConsumeLineFeature();
     lastCapturedLineFeature = capturedLineFeature;
     if (capturedLineFeature == LINE_FEATURE::UNKNOWN){

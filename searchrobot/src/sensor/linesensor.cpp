@@ -30,9 +30,8 @@ static float lastAverageOdometryWhenPushedToBuffer = 0;
 static uint8_t consecutiveMatchingRows = 0;
 static uint8_t rowsSinceFeatureStart = 0;
 
-
 static LINE_FEATURE capturedLineFeature = LINE_FEATURE::UNKNOWN;
-static LINE_SENSOR_FEATURE_DETECTION_STATE linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
+static DETECTOR_PHASE detectorPhase = DETECTOR_PHASE::OFF;
 
 void linesensorInit() {
   qtr.setTypeAnalog();
@@ -70,22 +69,22 @@ static void linesensorUpdateDerivateError(float deltaAverageOdometry){
   derivativeError += D_FILTER * (rawDerivativeError - derivativeError);
 }
 
-LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState(){
-  return linesensorFeatureDetectionState;
+DETECTOR_PHASE linesensorGetDetectorPhase(){
+  return detectorPhase;
 }
 
-void linesensorSetFeatureDetectionStateToWatching(){
+void linesensorArmDetector(){
   linesensorResetDetection();
-  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING;
+  detectorPhase = DETECTOR_PHASE::WATCHING;
 }
 
-void linesensorSetFeatureDetectionStateToOff(){
-  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
+void linesensorDisarmDetector(){
+  detectorPhase = DETECTOR_PHASE::OFF;
 }
 
 LINE_FEATURE linesensorConsumeLineFeature(){
-  if (linesensorFeatureDetectionState != LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED) return LINE_FEATURE::UNKNOWN;
-  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
+  if (detectorPhase != DETECTOR_PHASE::CAPTURED) return LINE_FEATURE::UNKNOWN;
+  detectorPhase = DETECTOR_PHASE::OFF;
   LINE_FEATURE result = capturedLineFeature;
   capturedLineFeature = LINE_FEATURE::UNKNOWN;
   return result;
@@ -180,14 +179,14 @@ static void doWatchingRoutine(){
   }
   consecutiveMatchingRows = 0;
   rowsSinceFeatureStart = LINESENSOR_MINIMUM_CONSECUTIVE_ROWS;
-  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING;
+  detectorPhase = DETECTOR_PHASE::RECORDING;
 }
 
 static void doRecordingRoutine(){
   rowsSinceFeatureStart++;
   if (rowsSinceFeatureStart > (BUFFER_SIZE - 1)){
     capturedLineFeature = LINE_FEATURE::UNKNOWN;
-    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED;
+    detectorPhase = DETECTOR_PHASE::CAPTURED;
     return;
   }
   
@@ -202,17 +201,17 @@ static void doRecordingRoutine(){
     return;
   }
   capturedLineFeature = linesensorClassify();
-  linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED;
+  detectorPhase = DETECTOR_PHASE::CAPTURED;
 }
 
 static void doLineSensorSubRoutine(){
-  switch (linesensorFeatureDetectionState)
+  switch (detectorPhase)
   {
-  case LINE_SENSOR_FEATURE_DETECTION_STATE::WATCHING:
+  case DETECTOR_PHASE::WATCHING:
     doWatchingRoutine();
     break;
   
-  case LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING:  
+  case DETECTOR_PHASE::RECORDING:  
     doRecordingRoutine();
     break;
 

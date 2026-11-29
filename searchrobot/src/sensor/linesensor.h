@@ -25,7 +25,7 @@ enum class LINE_FEATURE{
     UNKNOWN,
 };
 
-enum class LINE_SENSOR_FEATURE_DETECTION_STATE{
+enum class DETECTOR_PHASE{
     OFF,
     WATCHING,
     RECORDING,
@@ -48,11 +48,11 @@ float linesensorGetControlSignal();
 
 bool linesensorIsLineVisable();
 
-void linesensorSetFeatureDetectionStateToWatching();
+void linesensorArmDetector();
 
-void linesensorSetFeatureDetectionStateToOff();
+void linesensorDisarmDetector();
 
-LINE_SENSOR_FEATURE_DETECTION_STATE linesensorGetFeatureDetectionState();
+DETECTOR_PHASE linesensorGetDetectorPhase();
 
 void linesensorStart();
  

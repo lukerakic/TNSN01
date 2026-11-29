@@ -18,8 +18,11 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 #define TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES 45.0f
 #define TURNING_LINE_CENTERED_MAX_ERROR 0.25f
 
-#define MAX_SPEED 200.0 //to be measured
-#define MIN_UPDATE_INTERVAL_US 5000
+#define CRUISE_SPEED_MM_PER_SECOND 200.0 //to be measured
+#define FOLLOWING_SPEED_MM_PER_SECOND (1.0 * CRUISE_SPEED_MM_PER_SECOND)
+#define EXAMING_SPEED_MM_PER_SECOND (0.5 * CRUISE_SPEED_MM_PER_SECOND)
+#define TURNING_SPEED_MM_PER_SECOND 60.0
+#define ALIGNING_SPEED_MM_PER_SECOND 60.0
 
 //LOCALIZATION:
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
@@ -27,9 +30,6 @@ static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 static uint8_t indexOfCurrentDirectionInExplorationRoute = 0;
 
 static float averageOdmetryAtLastCapture = 0.0f;
-
-//SPEED:
-static float speedAdjustmentValue = 1.0f;
 
 //TURNING:
 static float currentAngleOffsetFromAnchorDirection = 0.0f;
@@ -51,16 +51,13 @@ static void navigationTransitionToState(STATE state){
   switch (state)
   {
     case STATE::FOLLOWING:
-      speedAdjustmentValue = 1.0f;
       linesensorSetFeatureDetectionStateToWatching();
       break;
     
     case STATE::EXAMING:
-      speedAdjustmentValue = 0.1f;
       break;
     
     case STATE::ALIGNING:
-      speedAdjustmentValue = 0.1f;
       targetOdometryWhereAligned = driveGetAverageOdemetry() + ALIGNING_DISTANCE_MM;
       break;
     
@@ -107,8 +104,6 @@ void navigationStart() {
   indexOfCurrentDirectionInExplorationRoute = 0;
 
   averageOdmetryAtLastCapture = driveGetAverageOdemetry();
-  
-  speedAdjustmentValue = 1.0f;
 
   currentAngleOffsetFromAnchorDirection = 0.0f;
   lastOdometryForAngleCalculation = driveGetOdometry();
@@ -138,15 +133,14 @@ static void doFollowingRoutine() {
   float controlSignal = linesensorGetControlSignal();
   float clampedControlSignal = constrain(controlSignal,-1.0,1.0);
   float absClampedControlSignal = fabs(clampedControlSignal);
-  float cruiseSpeed = speedAdjustmentValue * MAX_SPEED;
   
   if ( clampedControlSignal > 0){ //GO LEFT -> left wheel is inner and right is outer
-    float leftTargetSpeed = cruiseSpeed * (1 - absClampedControlSignal);
-    float rightTargetSpeed = cruiseSpeed;
+    float leftTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND * (1 - absClampedControlSignal);
+    float rightTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND;
     driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
   } else { //GO RIGHT -> left wheel is outer and right is inner
-    float leftTargetSpeed = cruiseSpeed;
-    float rightTargetSpeed = cruiseSpeed * (1 - absClampedControlSignal);
+    float leftTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND;
+    float rightTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND * (1 - absClampedControlSignal);
     driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
   }
 }
@@ -268,8 +262,7 @@ void planActionsFromFeature(LINE_FEATURE feature){
 static void doExamingRoutine(){
   LINE_SENSOR_FEATURE_DETECTION_STATE lineSensorState = linesensorGetFeatureDetectionState();
   if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING){
-    float cruiseSpeed = speedAdjustmentValue * MAX_SPEED;
-    driveSetTargetMotorSpeed(cruiseSpeed, cruiseSpeed); //go same direction as before.
+    driveSetTargetMotorSpeed(EXAMING_SPEED_MM_PER_SECOND, EXAMING_SPEED_MM_PER_SECOND); //go same direction as before.
     return; //just wait until got captured
   }
 
@@ -314,8 +307,7 @@ static void doExamingRoutine(){
 }
 
 static void doAligningRoutine(){
-  float speed = speedAdjustmentValue * MAX_SPEED;
-  driveSetTargetMotorSpeed(speed,speed);
+  driveSetTargetMotorSpeed(ALIGNING_SPEED_MM_PER_SECOND,ALIGNING_SPEED_MM_PER_SECOND);
   float leftUntilAligned = targetOdometryWhereAligned - driveGetAverageOdemetry();
   if(leftUntilAligned < 0){
     navigationTransitionToState(STATE::TURNING);
@@ -352,8 +344,7 @@ static void doTurningRoutine(){
     return;
   }
 
-  float speed = speedAdjustmentValue * MAX_SPEED;
-  driveSetTargetMotorSpeed(-targetAngleSign * speed, targetAngleSign * speed);
+  driveSetTargetMotorSpeed(-targetAngleSign * TURNING_SPEED_MM_PER_SECOND, targetAngleSign * TURNING_SPEED_MM_PER_SECOND);
 }
 
 static void doRecoveringRoutine(){
@@ -396,22 +387,3 @@ void doNavigationRoutine(STATE state) {
     break;
   }
 }
-
-
-/*
- unsigned long currentTimeInMicroSeconds  = micros();
-  unsigned long deltaTimeInMicroSeconds = now - lastTimeWhenMeasuredDistanceInMicroSeconds;
-  if (elapsedUs < MIN_UPDATE_INTERVAL_US) {
-    return;
-  }
-  lastUpdateUs = now;
- 
-  unsigned float deltaTime = elapsedUs / 1000000.0f;
-  float error = linesensorGetError();
-  float derivative = (error - lastError) / dt;
-  lastError = error;
-  filteredDerivative += D_FILTER * (derivative - filteredDerivative);
- 
-  float output = KP * error + KD * filteredDerivative;
-  float steering = constrain(output * MAX_STEERING, -MAX_STEERING, MAX_STEERING); //this is connected to TODO on drive.cpp:38
-  driveSetSteering((int8_t)round(steering));*/

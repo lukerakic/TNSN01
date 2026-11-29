@@ -184,13 +184,14 @@ static void doWatchingRoutine(){
 }
 
 static void doRecordingRoutine(){
-  LineSensorBufferRow row = buffer.getNewest();
   rowsSinceFeatureStart++;
   if (rowsSinceFeatureStart > (BUFFER_SIZE - 1)){
-    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::OFF;
+    capturedLineFeature = LINE_FEATURE::UNKNOWN;
+    linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED;
     return;
   }
-
+  
+  LineSensorBufferRow row = buffer.getNewest();
   if (!lineSensorBufferRowIsFeatureEnd(row)) {
     consecutiveMatchingRows = 0;
     return;

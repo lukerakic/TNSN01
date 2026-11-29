@@ -169,6 +169,10 @@ static void doExamingRoutine(){
 
   if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
     LINE_FEATURE capturedLineFeature = linesensorConsumeLineFeature();
+    if (capturedLineFeature == LINE_FEATURE::UNKNOWN){
+      navigationTransitionToState(STATE::STOPPED);
+      return;
+    }
     planActionsFromFeature(capturedLineFeature);
     navigationTransitionToState(STATE::TURNING);
   }

@@ -11,6 +11,9 @@
 #define SENSOR_TO_AXEL_LENGTH_MM 50.0f
 #define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
 static_assert(ALIGNING_DISTANCE_MM > 0);
+
+#define DISTANCE_BETWEEN_CELL_CENTERS 300.0f
+
 #define MAX_SPEED 200.0 //to be measured
 #define MIN_UPDATE_INTERVAL_US 5000
 
@@ -18,6 +21,8 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
 static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 static uint8_t indexOfCurrentDirectionInExplorationRoute = 0;
+
+static float averageOdmetryAtLastCapture = 0.0f;
 
 //SPEED:
 static float speedAdjustmentValue = 1.0f;
@@ -72,6 +77,8 @@ void navigationStart() {
   currentCoordinate = START_CELL_COORDINATE;
   currentHeading = DIRECTIONS::WEST;
   indexOfCurrentDirectionInExplorationRoute = 0;
+
+  averageOdmetryAtLastCapture = driveGetAverageOdemetry();
   
   speedAdjustmentValue = 1.0f;
 
@@ -116,11 +123,40 @@ static void doFollowingRoutine() {
 TURN_ACTION getDesiredTurnFromExplorationRoute(){
   DIRECTIONS desiredDirection = EXPLORATION_ROUTE[indexOfCurrentDirectionInExplorationRoute];
   TURN_ACTION desiredTurnAction = relativeTurn(currentHeading,desiredDirection);
-  indexOfCurrentDirectionInExplorationRoute++;
   return desiredTurnAction;
 }
 
 void planActionsFromFeature(LINE_FEATURE feature){
+
+  uint8_t cellsMoved = round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
+
+  if (cellsMoved == 0) {
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return;
+  } else if (cellsMoved + indexOfCurrentDirectionInExplorationRoute > EXPLORATION_LEN){
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return;
+  }
+
+  bool explorationRouteSaysToGoStraightForCellsMoved = true;
+  for(int i = indexOfCurrentDirectionInExplorationRoute; i < indexOfCurrentDirectionInExplorationRoute + cellsMoved ; i++){
+    explorationRouteSaysToGoStraightForCellsMoved = explorationRouteSaysToGoStraightForCellsMoved && (currentHeading == EXPLORATION_ROUTE[i]);
+  }
+  if (!explorationRouteSaysToGoStraightForCellsMoved){
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return; 
+  }
+
+  for(int i = 0; i < cellsMoved; i++){
+    currentCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
+  }
+  indexOfCurrentDirectionInExplorationRoute += cellsMoved;
+  
+  if (indexOfCurrentDirectionInExplorationRoute == EXPLORATION_LEN){
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return;
+  }
+
   TURN_ACTION desiredTurnFromExplorationRoute = getDesiredTurnFromExplorationRoute();
 
   switch (feature)
@@ -190,7 +226,9 @@ static void doExamingRoutine(){
       navigationTransitionToState(STATE::STOPPED);
       return;
     }
+  
     planActionsFromFeature(capturedLineFeature);
+    averageOdmetryAtLastCapture = driveGetAverageOdemetry();
     
     switch (plannedTurnAction)
     {

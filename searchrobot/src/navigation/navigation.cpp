@@ -7,6 +7,8 @@
 #include "maze_data.h"
 #include <Arduino.h>
 
+#define NAVIGATION_USE_MAP false
+
 #define AXEL_LENGTH_MM 100.0f //placeholdervalue  
 #define SENSOR_TO_AXEL_LENGTH_MM 50.0f
 #define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
@@ -153,7 +155,60 @@ TURN_ACTION getDesiredTurnFromExplorationRoute(){
   return desiredTurnAction;
 }
 
-void planActionsFromFeature(LINE_FEATURE feature){
+static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAction){
+  switch (feature)
+  {
+  case LINE_FEATURE::LEFT_TURN:
+    return turnAction == TURN_ACTION::LEFT;
+
+  case LINE_FEATURE::RIGHT_TURN:
+    return turnAction == TURN_ACTION::RIGHT;
+
+  case LINE_FEATURE::LEFT_T:
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT;
+
+  case LINE_FEATURE::RIGHT_T:
+    return turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+
+  case LINE_FEATURE::STRAIGHT_T:
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT;
+
+  case LINE_FEATURE::CROSSING:
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+
+  case LINE_FEATURE::LINE_END:
+    return turnAction == TURN_ACTION::AROUND;
+
+  case LINE_FEATURE::LINE:
+  case LINE_FEATURE::MISSING:
+  case LINE_FEATURE::UNKNOWN:
+  default:
+    return false;
+  }
+}
+
+static void planActionsFromFeatureWithoutMap(LINE_FEATURE feature){
+  const TURN_ACTION allTurnActions[] = {TURN_ACTION::STRAIGHT, TURN_ACTION::LEFT, TURN_ACTION::RIGHT, TURN_ACTION::AROUND};
+  TURN_ACTION allowedTurnActions[4];
+  uint8_t numberOfAllowedTurnActions = 0;
+
+  for (uint8_t i = 0; i < 4; i++){
+    if (lineFeatureAllowsTurnAction(feature, allTurnActions[i])){
+      allowedTurnActions[numberOfAllowedTurnActions] = allTurnActions[i];
+      numberOfAllowedTurnActions++;
+    }
+  }
+
+  if (numberOfAllowedTurnActions == 0){
+    stopReason = F("feature allows no turn action");
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return;
+  }
+
+  plannedTurnAction = allowedTurnActions[random(numberOfAllowedTurnActions)];
+}
+
+static void planActionsFromFeatureWithMap(LINE_FEATURE feature){
   uint8_t cellsMoved = round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
 
   if (cellsMoved == 0) {
@@ -189,44 +244,7 @@ void planActionsFromFeature(LINE_FEATURE feature){
 
   TURN_ACTION desiredTurnFromExplorationRoute = getDesiredTurnFromExplorationRoute();
 
-  bool isConflict = false;
-  switch (feature)
-  {
-  case LINE_FEATURE::LEFT_TURN:
-    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT);
-    break;
-
-  case LINE_FEATURE::RIGHT_TURN:
-    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
-    break;
-
-  case LINE_FEATURE::LEFT_T:
-    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT);
-    break;
-
-  case LINE_FEATURE::RIGHT_T:
-    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
-    break;
-
-  case LINE_FEATURE::STRAIGHT_T:
-    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
-    break;
-
-  case LINE_FEATURE::CROSSING:
-    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
-    break;
-
-  case LINE_FEATURE::LINE_END:
-    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::AROUND);
-    break;
-
-  case LINE_FEATURE::LINE:
-  case LINE_FEATURE::MISSING:
-  case LINE_FEATURE::UNKNOWN:
-  default:
-    isConflict = true;
-    break;
-  }
+  bool isConflict = !lineFeatureAllowsTurnAction(feature,desiredTurnFromExplorationRoute);
 
   if(isConflict){
     stopReason = F("desiredTurnFromExplorationRoute not possible at feature");
@@ -235,6 +253,14 @@ void planActionsFromFeature(LINE_FEATURE feature){
   }
 
   plannedTurnAction = desiredTurnFromExplorationRoute;
+}
+
+void planActionsFromFeature(LINE_FEATURE feature){
+  if (NAVIGATION_USE_MAP) {
+    planActionsFromFeatureWithMap(feature);
+  } else {
+    planActionsFromFeatureWithoutMap(feature);
+  }
 }
 
 static void doExamingRoutine(){

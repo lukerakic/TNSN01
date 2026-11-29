@@ -8,20 +8,29 @@
 #include <Arduino.h>
 
 #define AXEL_LENGTH_MM 100.0f //placeholdervalue  
+#define SENSOR_TO_AXEL_LENGTH_MM 50.0f
+#define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
+static_assert(ALIGNING_DISTANCE_MM > 0);
 #define MAX_SPEED 200.0 //to be measured
 #define MIN_UPDATE_INTERVAL_US 5000
 
-
+//LOCALIZATION:
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
 static DIRECTIONS currentHeading = DIRECTIONS::WEST;
-
 static uint8_t indexOfCurrentDirectionInExplorationRoute = 0;
 
-static float speedAdjustmentValue = 1.0;
-static float currentAngleOffsetFromAnchorDirection = 0.0;
+//SPEED:
+static float speedAdjustmentValue = 1.0f;
+
+//TURNING:
+static float currentAngleOffsetFromAnchorDirection = 0.0f;
 static Odometry lastOdometryForAngleCalculation = {0.0, 0.0};
 static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
 
+//ALIGNING:
+static float targetOdometryWhereAligned = 0.0f;
+
+//UTILS:
 static unsigned long stateEntryTimeInMilliSeconds = 0;
  
 
@@ -32,19 +41,24 @@ static void navigationTransitionToState(STATE state){
   switch (state)
   {
     case STATE::FOLLOWING:
-    speedAdjustmentValue = 1.0;
-    linesensorSetFeatureDetectionStateToWatching();
-    break;
+      speedAdjustmentValue = 1.0f;
+      linesensorSetFeatureDetectionStateToWatching();
+      break;
     
     case STATE::EXAMING:
-    speedAdjustmentValue = 0.1;
-    break;
+      speedAdjustmentValue = 0.1f;
+      break;
+    
+    case STATE::ALIGNING:
+      speedAdjustmentValue = 0.1f;
+      targetOdometryWhereAligned = driveGetAverageOdemetry() + ALIGNING_DISTANCE_MM;
+      break;
     
     case STATE::TURNING:
-    linesensorSetFeatureDetectionStateToOff();
-    currentAngleOffsetFromAnchorDirection = 0.0;
-    lastOdometryForAngleCalculation = driveGetOdometry();
-    break;
+      linesensorSetFeatureDetectionStateToOff();
+      currentAngleOffsetFromAnchorDirection = 0.0f;
+      lastOdometryForAngleCalculation = driveGetOdometry();
+      break;
     
     case STATE::RECOVERING:
     case STATE::STOPPED:
@@ -59,10 +73,13 @@ void navigationStart() {
   currentHeading = DIRECTIONS::WEST;
   indexOfCurrentDirectionInExplorationRoute = 0;
   
-  speedAdjustmentValue = 1.0;
-  currentAngleOffsetFromAnchorDirection = 0.0;
+  speedAdjustmentValue = 1.0f;
+
+  currentAngleOffsetFromAnchorDirection = 0.0f;
   lastOdometryForAngleCalculation = driveGetOdometry();
   plannedTurnAction = TURN_ACTION::STRAIGHT;
+
+  targetOdometryWhereAligned = driveGetAverageOdemetry();
 
   linesensorStart();
 
@@ -174,9 +191,39 @@ static void doExamingRoutine(){
       return;
     }
     planActionsFromFeature(capturedLineFeature);
-    navigationTransitionToState(STATE::TURNING);
+    
+    switch (plannedTurnAction)
+    {
+    case TURN_ACTION::LEFT:
+    case TURN_ACTION::RIGHT:
+      navigationTransitionToState(STATE::ALIGNING);
+      break;
+    
+    case TURN_ACTION::STRAIGHT:
+      navigationTransitionToState(STATE::FOLLOWING);
+      break;
+    
+    case TURN_ACTION::AROUND:
+      navigationTransitionToState(STATE::TURNING);
+      break;
+
+    default:
+      navigationTransitionToState(STATE::STOPPED);
+      break;
+    }
+
+    
   }
   
+}
+
+static void doAligningRoutine(){
+  float speed = speedAdjustmentValue * MAX_SPEED;
+  driveSetTargetMotorSpeed(speed,speed);
+  float leftUntilAligned = targetOdometryWhereAligned - driveGetAverageOdemetry();
+  if(leftUntilAligned < 0){
+    navigationTransitionToState(STATE::TURNING);
+  }
 }
 
 static void doTurningRoutine(){
@@ -228,6 +275,10 @@ void doNavigationRoutine(STATE state) {
 
   case STATE::EXAMING:
     doExamingRoutine();
+    break;
+
+  case STATE::ALIGNING:
+    doAligningRoutine();
     break;
 
   case STATE::TURNING:

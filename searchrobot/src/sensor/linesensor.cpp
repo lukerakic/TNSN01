@@ -9,15 +9,9 @@
 #define SENSOR_COUNT 6
 #define CENTER_POSITION ((SENSOR_COUNT - 1) * 1000.0f / 2.0f)
 
-#define DISTANCE_BETWEEN_SCANS_MM 3
-
-#define MINIMUM_CONSECUTIVE_MM 9
-#define MINIMUM_CONSECUTIVE_ROWS ((MINIMUM_CONSECUTIVE_MM + DISTANCE_BETWEEN_SCANS_MM - 1)  / DISTANCE_BETWEEN_SCANS_MM)
-static_assert(MINIMUM_CONSECUTIVE_ROWS >= 2);
-
 #define MINIMUM_BRANCH_MM 12
-#define MINIMUM_BRANCH_ROWS ((MINIMUM_BRANCH_MM + DISTANCE_BETWEEN_SCANS_MM - 1) / DISTANCE_BETWEEN_SCANS_MM)
-static_assert(MINIMUM_BRANCH_ROWS > MINIMUM_CONSECUTIVE_ROWS);
+#define MINIMUM_BRANCH_ROWS ((MINIMUM_BRANCH_MM + LINESENSOR_DISTANCE_BETWEEN_SCANS_MM - 1) / LINESENSOR_DISTANCE_BETWEEN_SCANS_MM)
+static_assert(MINIMUM_BRANCH_ROWS > LINESENSOR_MINIMUM_CONSECUTIVE_ROWS);
 
 #define KP 1.0f
 #define KD 0.00f
@@ -110,9 +104,9 @@ float linesensorGetControlSignal(){
 }
 
 bool linesensorIsLineVisable(){
-  if (buffer.size() < MINIMUM_CONSECUTIVE_ROWS) return true;
+  if (buffer.size() < LINESENSOR_MINIMUM_CONSECUTIVE_ROWS) return true;
   bool linesensorIsLineVisable = false;
-  for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ROWS; i++){ 
+  for(uint8_t i = 0; i < LINESENSOR_MINIMUM_CONSECUTIVE_ROWS; i++){ 
     linesensorIsLineVisable = linesensorIsLineVisable || buffer.getElementAtIndexBeforeNewest(i).anyIsDark();
   }
   return linesensorIsLineVisable;
@@ -133,20 +127,20 @@ static bool lineSensorBufferRowIsFeatureEnd(LineSensorBufferRow row){
 static LINE_FEATURE linesensorClassify(){
   //Check if continous forward:
   uint8_t numberOfRowsWhereCenterDark = 0;
-  for(uint8_t i = 0; i < MINIMUM_CONSECUTIVE_ROWS; i++){ 
+  for(uint8_t i = 0; i < LINESENSOR_MINIMUM_CONSECUTIVE_ROWS; i++){ 
     if (buffer.getElementAtIndexBeforeNewest(i).centerIsDark()) numberOfRowsWhereCenterDark++;
   }
 
   //Check if continous left and/or right:
   uint8_t numberOfRowsWhereLeftDark = 0;
   uint8_t numberOfRowsWhereRightDark = 0;
-  for(uint8_t i = MINIMUM_CONSECUTIVE_ROWS; i < rowsSinceFeatureStart; i++){ //see if the line continoues to the left and or right
+  for(uint8_t i = LINESENSOR_MINIMUM_CONSECUTIVE_ROWS; i < rowsSinceFeatureStart; i++){ //see if the line continoues to the left and or right
     LineSensorBufferRow row = buffer.getElementAtIndexBeforeNewest(i);
     if (row.leftIsDark()) numberOfRowsWhereLeftDark++;
     if (row.rightIsDark()) numberOfRowsWhereRightDark++;
   }
 
-  bool lineContinousForward = numberOfRowsWhereCenterDark == MINIMUM_CONSECUTIVE_ROWS;
+  bool lineContinousForward = numberOfRowsWhereCenterDark == LINESENSOR_MINIMUM_CONSECUTIVE_ROWS;
   bool lineContinousLeft    = numberOfRowsWhereLeftDark >= MINIMUM_BRANCH_ROWS;
   bool lineContinousRight   = numberOfRowsWhereRightDark >= MINIMUM_BRANCH_ROWS;
 
@@ -181,11 +175,11 @@ static void doWatchingRoutine(){
     return;
   } 
   consecutiveMatchingRows++;
-  if (!(consecutiveMatchingRows >= MINIMUM_CONSECUTIVE_ROWS)){
+  if (!(consecutiveMatchingRows >= LINESENSOR_MINIMUM_CONSECUTIVE_ROWS)){
     return;
   }
   consecutiveMatchingRows = 0;
-  rowsSinceFeatureStart = MINIMUM_CONSECUTIVE_ROWS;
+  rowsSinceFeatureStart = LINESENSOR_MINIMUM_CONSECUTIVE_ROWS;
   linesensorFeatureDetectionState = LINE_SENSOR_FEATURE_DETECTION_STATE::RECORDING;
 }
 
@@ -204,7 +198,7 @@ static void doRecordingRoutine(){
   } 
   consecutiveMatchingRows++;
 
-  if (!(consecutiveMatchingRows >= MINIMUM_CONSECUTIVE_ROWS)){
+  if (!(consecutiveMatchingRows >= LINESENSOR_MINIMUM_CONSECUTIVE_ROWS)){
     return;
   }
   capturedLineFeature = linesensorClassify();
@@ -234,7 +228,7 @@ void doLineSensorRoutine() {
   float currentAverageOdometry = driveGetAverageOdemetry();
   float deltaOdometry = currentAverageOdometry - lastAverageOdometryWhenPushedToBuffer;
 
-  if (deltaOdometry >= DISTANCE_BETWEEN_SCANS_MM){
+  if (deltaOdometry >= LINESENSOR_DISTANCE_BETWEEN_SCANS_MM){
     linesensorUpdateDerivateError(deltaOdometry);
     lastAverageOdometryWhenPushedToBuffer = currentAverageOdometry;
 

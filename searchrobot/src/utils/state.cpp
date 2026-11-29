@@ -14,6 +14,7 @@ char* stateToString(STATE state) {
     switch (state) {
         case STATE::FOLLOWING:   return "FOLLOWING";
         case STATE::EXAMING:     return "EXAMING";
+        case STATE::ALIGNING:    return "ALIGNING";
         case STATE::TURNING:     return "TURNING";
         case STATE::RECOVERING:  return "RECOVERING";
         case STATE::STOPPED:     return "STOPPED";

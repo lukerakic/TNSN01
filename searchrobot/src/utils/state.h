@@ -3,6 +3,7 @@
 enum class STATE{
     FOLLOWING,
     EXAMING,
+    ALIGNING,
     TURNING,
     RECOVERING,
     STOPPED,

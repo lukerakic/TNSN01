@@ -12,8 +12,11 @@
 #define SENSOR_TO_AXEL_LENGTH_MM 50.0f
 #define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
 static_assert(ALIGNING_DISTANCE_MM > 0);
-
 #define DISTANCE_BETWEEN_CELL_CENTERS 300.0f
+
+#define TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES 30.0f
+#define TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES 45.0f
+#define TURNING_LINE_CENTERED_MAX_ERROR 0.25f
 
 #define MAX_SPEED 200.0 //to be measured
 #define MIN_UPDATE_INTERVAL_US 5000
@@ -330,9 +333,20 @@ static void doTurningRoutine(){
   currentAngleOffsetFromAnchorDirection += angleDiffrence;
   float targetAngle = turnActionToAngle(plannedTurnAction);
   int8_t targetAngleSign = (plannedTurnAction == TURN_ACTION::LEFT || plannedTurnAction == TURN_ACTION::AROUND ? +1 : -1);
-  float remainingAngle = targetAngle - currentAngleOffsetFromAnchorDirection;
   
-  if (remainingAngle * targetAngleSign <= 0){
+  float turnedAngleInTurnDirection = currentAngleOffsetFromAnchorDirection * targetAngleSign;
+  float targetAngleMagnitude = fabs(targetAngle);
+  bool hasPassedMinimumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES;
+  bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
+  bool isLineCentered = fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
+
+  if (hasPassedMaximumAngle){
+    stopReason = F("turn passed max angle without finding line");
+    navigationTransitionToState(STATE::STOPPED);
+    return;
+  }
+  
+  if (hasPassedMinimumAngle && isLineCentered){
     currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
     navigationTransitionToState(STATE::FOLLOWING);
     return;

@@ -152,6 +152,14 @@ void motorReset(){
 void driveStop(){
   driveSetTargetMotorSpeed(0,0);
   motorReset();
+  lastTimeWhenMeasuredDistanceInMicroSeconds = micros();
+  EncoderTicks ticks = driveGetEncoderTicks();
+  lastLeftEncoderTicks = ticks.leftEncoderTicks;
+  lastRightEncoderTicks = ticks.rightEncoderTicks;
+  actualMotorSpeedLeftMilliMeterPerSecond = 0;
+  actualMotorSpeedRightMilliMeterPerSecond = 0;
+  lastErrorLeftSpeed = 0;
+  lastErrorRightSpeed = 0;
 }
 
 static float feedforwardControlSignal(float targetSpeed){

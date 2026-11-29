@@ -127,7 +127,6 @@ TURN_ACTION getDesiredTurnFromExplorationRoute(){
 }
 
 void planActionsFromFeature(LINE_FEATURE feature){
-
   uint8_t cellsMoved = round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
 
   if (cellsMoved == 0) {
@@ -159,56 +158,51 @@ void planActionsFromFeature(LINE_FEATURE feature){
 
   TURN_ACTION desiredTurnFromExplorationRoute = getDesiredTurnFromExplorationRoute();
 
+
+  bool isConflict = false;
   switch (feature)
   {
   case LINE_FEATURE::LEFT_TURN:
-    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT)){
-      //conflict
-    }
+    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT);
     break;
 
   case LINE_FEATURE::RIGHT_TURN:
-    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
-      //conflict
-    }
+    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
     break;
 
   case LINE_FEATURE::LEFT_T:
-    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT)){
-      //conflict
-    }
+    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT);
     break;
 
   case LINE_FEATURE::RIGHT_T:
-    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
-      //conflict
-    }
+    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
     break;
 
   case LINE_FEATURE::STRAIGHT_T:
-    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
-      //conflict
-    }
+    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
     break;
 
   case LINE_FEATURE::CROSSING:
-    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT)){
-      //conflict
-    }
+    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::LEFT || desiredTurnFromExplorationRoute == TURN_ACTION::STRAIGHT || desiredTurnFromExplorationRoute == TURN_ACTION::RIGHT);
     break;
 
   case LINE_FEATURE::LINE_END:
-    if (!(desiredTurnFromExplorationRoute == TURN_ACTION::AROUND)){
-      //conflict
-    }
+    isConflict = !(desiredTurnFromExplorationRoute == TURN_ACTION::AROUND);
     break;
 
+  case LINE_FEATURE::LINE:
   case LINE_FEATURE::MISSING:
   case LINE_FEATURE::UNKNOWN:
   default:
-    
+    isConflict = true;
     break;
   }
+
+  if(isConflict){
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return; 
+  }
+
   plannedTurnAction = desiredTurnFromExplorationRoute;
 }
 
@@ -225,8 +219,11 @@ static void doExamingRoutine(){
     if (capturedLineFeature == LINE_FEATURE::UNKNOWN){
       navigationTransitionToState(STATE::STOPPED);
       return;
+    } else if(capturedLineFeature == LINE_FEATURE::LINE){
+      navigationTransitionToState(STATE::FOLLOWING);
+      return;
     }
-  
+
     planActionsFromFeature(capturedLineFeature);
     averageOdmetryAtLastCapture = driveGetAverageOdemetry();
     

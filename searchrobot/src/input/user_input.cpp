@@ -2,18 +2,18 @@
 
 #define DEBOUNCE_TIME_MS 30
 
-static INPUT_STATE state = INPUT_STATE::IDLE;
-static INPUT_STATE candidate = INPUT_STATE::IDLE;
+static MODE state = MODE::IDLE;
+static MODE candidate = MODE::IDLE;
 static unsigned long timeWhenCandidateLastUpdated = 0;
 
 void userInputUpdateStatus(){
-    INPUT_STATE loopReadingState = INPUT_STATE::IDLE;
+    MODE loopReadingState = MODE::IDLE;
     if (digitalRead(INPUT_PIN_TOGGLE_DRIVE) == LOW) {
-        loopReadingState = INPUT_STATE::NAVIGATING;
+        loopReadingState = MODE::NAVIGATING;
     } else if (digitalRead(INPUT_PIN_TOGGLE_CALIBRATE) == LOW) {
-        loopReadingState = INPUT_STATE::CALIBRATING;
+        loopReadingState = MODE::CALIBRATING;
     } else {
-        loopReadingState = INPUT_STATE::IDLE;
+        loopReadingState = MODE::IDLE;
     }
 
     if(loopReadingState != candidate){
@@ -26,7 +26,7 @@ void userInputUpdateStatus(){
     }
 }
 
-INPUT_STATE userInputGetState(){
+MODE userInputGetState(){
     return state;
 }
 

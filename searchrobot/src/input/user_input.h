@@ -4,7 +4,7 @@
 #define INPUT_PIN_TOGGLE_DRIVE 8
 #define INPUT_PIN_TOGGLE_CALIBRATE 12
 
-enum class INPUT_STATE{
+enum class MODE{
     NAVIGATING,
     IDLE,
     CALIBRATING,
@@ -12,6 +12,6 @@ enum class INPUT_STATE{
 
 void userInputUpdateStatus();
 
-INPUT_STATE userInputGetState();
+MODE userInputGetState();
 
 void userInputInit();

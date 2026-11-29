@@ -37,7 +37,8 @@ static float targetOdometryWhereAligned = 0.0f;
 
 //UTILS:
 static unsigned long stateEntryTimeInMilliSeconds = 0;
- 
+static const __FlashStringHelper* stopReason = nullptr;
+static LINE_FEATURE lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
 
 static void navigationTransitionToState(STATE state){
   stateSetState(state);
@@ -65,8 +66,31 @@ static void navigationTransitionToState(STATE state){
       lastOdometryForAngleCalculation = driveGetOdometry();
       break;
     
-    case STATE::RECOVERING:
     case STATE::STOPPED:
+      if (stopReason == nullptr) stopReason = F("no reason");
+      Serial.print(F("STOP_REASON: "));
+      Serial.print(stopReason);
+      Serial.print(F(" COORD: row="));
+      Serial.print(currentCoordinate.row);
+      Serial.print(F(" col="));
+      Serial.print(currentCoordinate.col);
+      Serial.print(F(" HEADING: "));
+      Serial.print((int) currentHeading);
+      Serial.print(F(" INDEX: "));
+      Serial.print(indexOfCurrentDirectionInExplorationRoute);
+      Serial.print(F(" DIRECTION AT INDEX: "));
+      if (indexOfCurrentDirectionInExplorationRoute < EXPLORATION_LEN) {
+        Serial.print((int) EXPLORATION_ROUTE[indexOfCurrentDirectionInExplorationRoute]);
+      } else {
+        Serial.print(F("end"));
+      }
+      Serial.print(F(" LAST_LINE_FEATURE: "));
+      Serial.print((int) lastCapturedLineFeature);
+      Serial.print(F(" PLANNED_TURN_ACTION: "));
+      Serial.println((int) plannedTurnAction);
+      break;
+
+    case STATE::RECOVERING:
     case STATE::UNKNOWN:
     default:
     break;
@@ -87,6 +111,9 @@ void navigationStart() {
   plannedTurnAction = TURN_ACTION::STRAIGHT;
 
   targetOdometryWhereAligned = driveGetAverageOdemetry();
+
+  stopReason = nullptr;
+  lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
 
   linesensorStart();
 
@@ -130,9 +157,11 @@ void planActionsFromFeature(LINE_FEATURE feature){
   uint8_t cellsMoved = round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
 
   if (cellsMoved == 0) {
+    stopReason = F("cellsMoved == 0");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return;
   } else if (cellsMoved + indexOfCurrentDirectionInExplorationRoute > EXPLORATION_LEN){
+    stopReason = F("cellsMoved + indexOfCurrentDirectionInExplorationRoute > EXPLORATION_LEN");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return;
   }
@@ -142,6 +171,7 @@ void planActionsFromFeature(LINE_FEATURE feature){
     explorationRouteSaysToGoStraightForCellsMoved = explorationRouteSaysToGoStraightForCellsMoved && (currentHeading == EXPLORATION_ROUTE[i]);
   }
   if (!explorationRouteSaysToGoStraightForCellsMoved){
+    stopReason = F("!explorationRouteSaysToGoStraightForCellsMoved");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return; 
   }
@@ -152,12 +182,12 @@ void planActionsFromFeature(LINE_FEATURE feature){
   indexOfCurrentDirectionInExplorationRoute += cellsMoved;
   
   if (indexOfCurrentDirectionInExplorationRoute == EXPLORATION_LEN){
+    stopReason = F("indexOfCurrentDirectionInExplorationRoute == EXPLORATION_LEN");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return;
   }
 
   TURN_ACTION desiredTurnFromExplorationRoute = getDesiredTurnFromExplorationRoute();
-
 
   bool isConflict = false;
   switch (feature)
@@ -199,6 +229,7 @@ void planActionsFromFeature(LINE_FEATURE feature){
   }
 
   if(isConflict){
+    stopReason = F("desiredTurnFromExplorationRoute not possible at feature");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return; 
   }
@@ -216,7 +247,9 @@ static void doExamingRoutine(){
 
   if (lineSensorState == LINE_SENSOR_FEATURE_DETECTION_STATE::CAPTURED){
     LINE_FEATURE capturedLineFeature = linesensorConsumeLineFeature();
+    lastCapturedLineFeature = capturedLineFeature;
     if (capturedLineFeature == LINE_FEATURE::UNKNOWN){
+      stopReason = F("detector overflow, feature too long");
       navigationTransitionToState(STATE::STOPPED);
       return;
     } else if(capturedLineFeature == LINE_FEATURE::LINE){
@@ -285,6 +318,7 @@ static void doTurningRoutine(){
 }
 
 static void doRecoveringRoutine(){
+  stopReason = F("lost the line, went to recovering state");
   navigationTransitionToState(STATE::STOPPED);
   //keep turning in some way to see if the line is seen again.
 }

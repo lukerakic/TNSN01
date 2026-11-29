@@ -240,6 +240,7 @@ static void doTurningRoutine(){
   float remainingAngle = targetAngle - currentAngleOffsetFromAnchorDirection;
   
   if (remainingAngle * targetAngleSign <= 0){
+    currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
     navigationTransitionToState(STATE::FOLLOWING);
     return;
   }

@@ -68,6 +68,18 @@ inline TURN_ACTION relativeTurn(DIRECTIONS heading, DIRECTIONS desired) {
   return TURN_ACTION::AROUND;
 }
 
+inline DIRECTIONS newHeadingAfterAppliedTurnAction(DIRECTIONS heading, TURN_ACTION turnAction){
+  switch (turnAction) {
+    case TURN_ACTION::LEFT:     return leftOf(heading);
+    case TURN_ACTION::RIGHT:    return rightOf(heading);
+    case TURN_ACTION::AROUND:   return leftOf(leftOf(heading));
+    
+    case TURN_ACTION::STRAIGHT:
+    case TURN_ACTION::UNKNOWN:
+    default:                    return heading;
+  }
+}
+
 class Cell {
 public:
     constexpr Cell() : flags_(0), nextDirToExit_(DIRECTIONS::NORTH) {}

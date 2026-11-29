@@ -227,34 +227,25 @@ static void doAligningRoutine(){
 }
 
 static void doTurningRoutine(){
-  bool doneTurning = false;
-  if (plannedTurnAction != TURN_ACTION::STRAIGHT){
-    Odometry currentOdometry = driveGetOdometry();
-    float leftWheelDiffrence = currentOdometry.leftMotorDistanceMilliMeter - lastOdometryForAngleCalculation.leftMotorDistanceMilliMeter;
-    float rightWheelDiffrence = currentOdometry.rightMotorDistanceMilliMeter - lastOdometryForAngleCalculation.rightMotorDistanceMilliMeter;
-    lastOdometryForAngleCalculation = currentOdometry;
+  Odometry currentOdometry = driveGetOdometry();
+  float leftWheelDiffrence = currentOdometry.leftMotorDistanceMilliMeter - lastOdometryForAngleCalculation.leftMotorDistanceMilliMeter;
+  float rightWheelDiffrence = currentOdometry.rightMotorDistanceMilliMeter - lastOdometryForAngleCalculation.rightMotorDistanceMilliMeter;
+  lastOdometryForAngleCalculation = currentOdometry;
 
-    float angleDiffrence = (rightWheelDiffrence - leftWheelDiffrence) * 180 / (PI * AXEL_LENGTH_MM);
-    currentAngleOffsetFromAnchorDirection += angleDiffrence;
-
-    float targetAngle = turnActionToAngle(plannedTurnAction);
-    
-    if (plannedTurnAction == TURN_ACTION::LEFT){
-      doneTurning = (currentAngleOffsetFromAnchorDirection < targetAngle);
-      float speed = speedAdjustmentValue * MAX_SPEED;
-      driveSetTargetMotorSpeed(-speed,speed);
-    } else {
-      doneTurning = (targetAngle < currentAngleOffsetFromAnchorDirection);
-      float speed = speedAdjustmentValue * MAX_SPEED;
-      driveSetTargetMotorSpeed(speed,-speed);
-    }
-  } else {
-    doneTurning = true;
-  }
-
-  if (doneTurning){
+  float angleDiffrence = (rightWheelDiffrence - leftWheelDiffrence) * 180 / (PI * AXEL_LENGTH_MM);
+  
+  currentAngleOffsetFromAnchorDirection += angleDiffrence;
+  float targetAngle = turnActionToAngle(plannedTurnAction);
+  int8_t targetAngleSign = (plannedTurnAction == TURN_ACTION::LEFT || plannedTurnAction == TURN_ACTION::AROUND ? +1 : -1);
+  float remainingAngle = targetAngle - currentAngleOffsetFromAnchorDirection;
+  
+  if (remainingAngle * targetAngleSign <= 0){
     navigationTransitionToState(STATE::FOLLOWING);
+    return;
   }
+
+  float speed = speedAdjustmentValue * MAX_SPEED;
+  driveSetTargetMotorSpeed(-targetAngleSign * speed, targetAngleSign * speed);
 }
 
 static void doRecoveringRoutine(){

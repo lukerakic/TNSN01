@@ -10,7 +10,7 @@
 #define SENSOR_COUNT 6
 #define CENTER_POSITION ((SENSOR_COUNT - 1) * 1000.0f / 2.0f)
 
-#define MINIMUM_BRANCH_MM 12
+#define MINIMUM_BRANCH_MM 20
 #define MINIMUM_BRANCH_ROWS ((MINIMUM_BRANCH_MM + LINESENSOR_DISTANCE_BETWEEN_SCANS_MM - 1) / LINESENSOR_DISTANCE_BETWEEN_SCANS_MM)
 static_assert(MINIMUM_BRANCH_ROWS > LINESENSOR_MINIMUM_CONSECUTIVE_ROWS);
 
@@ -251,12 +251,12 @@ void doLineSensorRoutine() {
 
     doLineSensorSubRoutine();
 
-    if (DEBUG) {
+    /* if (DEBUG) {
       for (int8_t i = SENSOR_COUNT - 1; i >= 0; i--){   // same order as the rows: left → right
         Serial.print(sensorValues[i]);
         Serial.print(' ');
       }
       Serial.println((int) detectorPhase);
-    } 
+    }  */
   }
 }

@@ -7,8 +7,8 @@
 #define KP 1.0f
 #define KD 0.0f
 #define KI 0.0f
-#define FEED_FORWARD_K 0.72f //to be tunned
-#define FEED_FORWARD_DEAD_BAND 40.0f //to be tunned
+#define FEED_FORWARD_K 0.655f //measured 2026-11-30
+#define FEED_FORWARD_DEAD_BAND 12.0f //measured 2026-11-30
 #define SPEED_LOW_PASS_FILTER_K 1.0f
 
 static unsigned long lastTimeWhenMeasuredDistanceInMicroSeconds = 0;
@@ -38,8 +38,23 @@ static float lastErrorRightSpeed = 0;
 static int16_t controlSignalLeft = 0;
 static int16_t controlSignalRight = 0;
 
-void leftISR()  { leftEncoderTicks  += leftDirectionSign; }
-void rightISR() { rightEncoderTicks += rightDirectionSign; }
+#define ENCODER_MIN_TICK_INTERVAL_US 150
+
+void leftISR(){
+  static unsigned long lastUs = 0;
+  unsigned long now = micros();
+  if (now - lastUs < ENCODER_MIN_TICK_INTERVAL_US) return;
+  lastUs = now;
+  leftEncoderTicks += leftDirectionSign;
+}
+
+void rightISR(){
+  static unsigned long lastUs = 0;
+  unsigned long now = micros();
+  if (now - lastUs < ENCODER_MIN_TICK_INTERVAL_US) return;
+  lastUs = now;
+  rightEncoderTicks += rightDirectionSign;
+}
 
 void driveInit(){ 
   pinMode(OUTPUT_PIN_RIGHT_GO_FORWARD, OUTPUT);

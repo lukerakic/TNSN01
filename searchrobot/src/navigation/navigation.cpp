@@ -19,11 +19,10 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 #define TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES 45.0f
 #define TURNING_LINE_CENTERED_MAX_ERROR 0.25f
 
-#define CRUISE_SPEED_MM_PER_SECOND 200.0 //to be measured
-#define FOLLOWING_SPEED_MM_PER_SECOND (1.0 * CRUISE_SPEED_MM_PER_SECOND)
-#define EXAMING_SPEED_MM_PER_SECOND (0.5 * CRUISE_SPEED_MM_PER_SECOND)
-#define TURNING_SPEED_MM_PER_SECOND 75.0
-#define ALIGNING_SPEED_MM_PER_SECOND 25.0
+#define FOLLOWING_SPEED_MM_PER_SECOND 200.0f
+#define EXAMING_SPEED_MM_PER_SECOND 50.0f
+#define TURNING_SPEED_MM_PER_SECOND 100.0f
+#define ALIGNING_SPEED_MM_PER_SECOND 50.0f
 
 //LOCALIZATION:
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
@@ -192,7 +191,12 @@ static void planActionsFromFeatureWithStrategyRoute(LINE_FEATURE feature){
     TURN_ACTION::LEFT,
     TURN_ACTION::STRAIGHT,
     TURN_ACTION::LEFT,
-    TURN_ACTION::RIGHT
+    TURN_ACTION::RIGHT,
+    TURN_ACTION::LEFT,
+    TURN_ACTION::LEFT,
+    TURN_ACTION::RIGHT,
+    TURN_ACTION::LEFT,
+    TURN_ACTION::LEFT
   };
   const uint16_t ROUTE_FOR_STRATEGY_ROUTE_LEN = sizeof(ROUTE_FOR_STRATEGY_ROUTE) / sizeof(ROUTE_FOR_STRATEGY_ROUTE[0]);
 
@@ -363,7 +367,7 @@ static void doTurningRoutine(){
   bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
 
-  if(DEBUG){
+  /* if(DEBUG){
     Serial.print(F("angle:"));
     Serial.print(currentAngleOffsetFromAnchorDirection);
     Serial.print(F("  hasPassedMinimumAngle: "));
@@ -372,7 +376,7 @@ static void doTurningRoutine(){
     Serial.print(hasPassedMaximumAngle);
     Serial.print(F("  isLineCentered"));
     Serial.println(isLineCentered);
-  }
+  } */
 
 
   if (hasPassedMaximumAngle){

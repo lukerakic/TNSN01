@@ -34,8 +34,16 @@ enum class DETECTOR_PHASE{
 
 void linesensorInit();
 
+// Load the hardcoded calibration selected by TERRAIN in linesensor.cpp.
+void linesensorLoadCalibration();
+
+// Clear calibration before a new sweep.
+void linesensorStartCalibration();
+
+// Take calibration samples. Call repeatedly while sweeping.
 void linesensorCalibrate();
 
+// Print current min/max in a copy-paste format.
 void linesensorPrintCalibration();
 
 void doLineSensorRoutine();

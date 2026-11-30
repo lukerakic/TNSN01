@@ -2,8 +2,8 @@
 #include <Arduino.h>
 
 #define SENSORS_PER_ROW 6
-#define DARK_ABOVE 600
-#define LIGHT_BELOW 400
+#define DARK_ABOVE 850 //600
+#define LIGHT_BELOW 750 //400
 
 class LineSensorBufferRow {
 public:

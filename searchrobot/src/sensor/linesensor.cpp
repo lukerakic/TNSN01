@@ -4,6 +4,7 @@
 #include "../utils/ringbuffer.h"
 #include "../drive/drive.h"
 #include <QTRSensors.h>
+#include "../utils/debug.h"
 
 #define BUFFER_SIZE 64
 #define SENSOR_COUNT 6
@@ -13,7 +14,7 @@
 #define MINIMUM_BRANCH_ROWS ((MINIMUM_BRANCH_MM + LINESENSOR_DISTANCE_BETWEEN_SCANS_MM - 1) / LINESENSOR_DISTANCE_BETWEEN_SCANS_MM)
 static_assert(MINIMUM_BRANCH_ROWS > LINESENSOR_MINIMUM_CONSECUTIVE_ROWS);
 
-#define KP 1.0f
+#define KP 30.0f
 #define KD 0.00f
 #define D_FILTER 0.3f
 
@@ -56,6 +57,16 @@ void linesensorStart(){
 
 void linesensorCalibrate() {
   qtr.calibrate();
+}
+
+void linesensorPrintCalibration(){
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+    Serial.print(qtr.calibrationOn.minimum[i]);
+    Serial.print('-');
+    Serial.print(qtr.calibrationOn.maximum[i]);
+    Serial.print(' ');
+  }
+  Serial.println();
 }
 
 static void linesensorUpdatePosition(){
@@ -109,6 +120,10 @@ bool linesensorIsLineVisable(){
     linesensorIsLineVisable = linesensorIsLineVisable || buffer.getElementAtIndexBeforeNewest(i).anyIsDark();
   }
   return linesensorIsLineVisable;
+}
+
+bool linesensorCenterIsDark(){
+  return sensorValues[2] > DARK_ABOVE || sensorValues[3] > DARK_ABOVE;
 }
 
 static bool lineSensorBufferRowIsFeatureStart(LineSensorBufferRow row){
@@ -235,5 +250,13 @@ void doLineSensorRoutine() {
     buffer.push(row);
 
     doLineSensorSubRoutine();
+
+    if (DEBUG) {
+      for (int8_t i = SENSOR_COUNT - 1; i >= 0; i--){   // same order as the rows: left → right
+        Serial.print(sensorValues[i]);
+        Serial.print(' ');
+      }
+      Serial.println((int) detectorPhase);
+    } 
   }
 }

@@ -11,12 +11,16 @@
 constexpr Coordinate START_CELL_COORDINATE      = {6, 3};
 constexpr Coordinate EXIT_CELL_COORDINATE       = {6, 3};
 const DIRECTIONS     EXIT_DIRECTION  = DIRECTIONS::SOUTH;
-const uint16_t       EXPLORATION_LEN = 67;
+
 
 static_assert(START_CELL_COORDINATE.row == 6 && START_CELL_COORDINATE.col == 3,
               "Coordinate must be declared as { row, col } for START_CELL_COORDINATE and EXIT_CELL_COORDINATE");
 
-extern const DIRECTIONS EXPLORATION_ROUTE[];
+extern const DIRECTIONS ROUTE_FOR_STRATEGY_MAP[];
+const uint16_t ROUTE_FOR_STRATEGY_MAP_LEN = 67;
+
+extern const TURN_ACTION ROUTE_FOR_STRATEGY_ROUTE[];
+extern const uint16_t ROUTE_FOR_STRATEGY_ROUTE_LEN;
 
 uint8_t indexOfCoordinate(Coordinate cord);
 

@@ -21,6 +21,12 @@ enum class TURN_ACTION : uint8_t {
     UNKNOWN,
 };
 
+enum class NAVIGATION_STRATEGY : uint8_t {
+    MAP,
+    ROUTE,
+    RANDOM
+};
+
 inline float turnActionToAngle(TURN_ACTION turnAction){
     switch (turnAction)
     {

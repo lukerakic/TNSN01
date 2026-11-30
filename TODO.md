@@ -47,6 +47,7 @@ Findings from the review on 2026-11-28. Ordered by dependency: each block stands
 - [ ] 4m. Heading hold on distance difference (dL - dR) for straight driving without line (Examining, gap cells)
 - [x] 4n. No-map test strategy behind a compile-time `#define`: random exit at junctions, AROUND at line ends
 - [x] 4o. Event prints, always on (not behind DEBUG): stop reason + pose in STOPPED's entry action, later a log per junction; reasons as `F()` strings
+- [ ] 4p. Route-per-junction test strategy for uneven test courses: one `{expected feature, turn action}` per capture, index +1 per capture; strategy define replaces `NAVIGATION_USE_MAP`
 
 ## 5. Cleanup
 - [x] 5a. Delete stale `src/utils/maze_data.h` (same include guard, different `Cell`)

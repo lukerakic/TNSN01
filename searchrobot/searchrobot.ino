@@ -50,6 +50,7 @@ void loop() {
   static MODE lastInputState = MODE::IDLE;
   MODE currentInputState = userInputGetState();
   if(currentInputState == MODE::NAVIGATING && lastInputState != currentInputState) navigationStart();
+  if(lastInputState == MODE::CALIBRATING && currentInputState != MODE::CALIBRATING) linesensorPrintCalibration();
   lastInputState = currentInputState;
   doMainRoutine(currentInputState);
 

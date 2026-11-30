@@ -52,6 +52,12 @@ MotorSignal driveGetMotorSignal();
 
 void driveSetTargetMotorSpeed(float targetMotorSpeedLeft, float targetMotorSpeedRight);
 
+void writeToLeftMotor(uint8_t valueLeftGoForward, uint8_t valueLeftGoBackward);
+
+void writeToRightMotor(uint8_t valueRightGoForward, uint8_t valueRightGoBackward);
+
+void motorReset();
+
 void doDriveRoutine(STATE state);
 
 void driveStop();

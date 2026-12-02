@@ -1,5 +1,6 @@
 
 #include "src/sensor/linesensor.h"
+#include "src/sensor/ultrasonic.h"
 #include "src/drive/drive.h"
 #include "src/input/user_input.h"
 #include "src/navigation/navigation.h"
@@ -13,6 +14,7 @@ void setup() {
   linesensorInit();
   linesensorLoadCalibration();
 
+  ultrasonicInit();
   driveInit();
 
   userInputInit();
@@ -58,6 +60,7 @@ void loop() {
     linesensorLoadCalibration(); // the sweep is only printed, driving uses the saved values
   }
   lastInputState = currentInputState;
+  doUltrasonicRoutine();
   doMainRoutine(currentInputState);
 
   

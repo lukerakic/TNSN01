@@ -2,10 +2,11 @@
 #include <Arduino.h>
 #include "../utils/state.h"
 
-#define OUTPUT_PIN_RIGHT_GO_FORWARD 6
-#define OUTPUT_PIN_RIGHT_GO_BACKWARD 9
-#define OUTPUT_PIN_LEFT_GO_FORWARD 10
-#define OUTPUT_PIN_LEFT_GO_BACKWARD 11
+// Motor pins avoid 9 and 10: the Servo library uses Timer1, which disables PWM on them.
+#define OUTPUT_PIN_RIGHT_GO_FORWARD 6    // Timer4
+#define OUTPUT_PIN_RIGHT_GO_BACKWARD 5   // Timer3
+#define OUTPUT_PIN_LEFT_GO_FORWARD 13    // Timer4
+#define OUTPUT_PIN_LEFT_GO_BACKWARD 11   // Timer0
 
 #define INPUT_PIN_LEFT_IS_DRIVING 3     // interrupt-capable on Leonardo
 #define INPUT_PIN_RIGHT_IS_DRIVING 7     // interrupt-capable on Leonardo

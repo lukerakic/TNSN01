@@ -14,4 +14,10 @@ void userInputUpdateStatus();
 
 MODE userInputGetState();
 
+// Start or stop driving from the terminal. Only has an effect while both switches
+// are off, and any switch change turns it off again so the switches stay in control.
+void userInputSetSerialDrive(bool on);
+
+bool userInputIsSerialDriveOn();
+
 void userInputInit();

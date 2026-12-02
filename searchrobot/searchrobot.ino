@@ -2,7 +2,9 @@
 #include "src/sensor/linesensor.h"
 #include "src/sensor/ultrasonic.h"
 #include "src/drive/drive.h"
+#include "src/servo/servos.h"
 #include "src/input/user_input.h"
+#include "src/input/serial_input.h"
 #include "src/navigation/navigation.h"
 #include "src/utils/state.h"
 #include "src/utils/debug.h"
@@ -16,10 +18,12 @@ void setup() {
 
   ultrasonicInit();
   driveInit();
+  servosInit();
 
   userInputInit();
 
   Serial.println("Done with setup!");
+  serialInputPrintHelp();
 }
 
 void doMainRoutine(MODE inputState){
@@ -35,6 +39,20 @@ void doMainRoutine(MODE inputState){
   case MODE::NAVIGATING:
   {
     STATE currentStateCopy = stateGetState();  
+
+    // Obstacle within ULTRASONIC_STOP_DISTANCE_MILLI_METER: stop and pause
+    // navigation until it is further away than ULTRASONIC_RELEASE_DISTANCE_MILLI_METER.
+    // Not while grabbing: the object being grabbed is that close on purpose.
+    static bool stoppedForObstacle = false;
+    if (ultrasonicIsObstacleClose() && currentStateCopy != STATE::GRABBING){
+      if (!stoppedForObstacle) Serial.println(F("Obstacle close, stopping"));
+      stoppedForObstacle = true;
+      driveStop();
+      break;
+    }
+    if (stoppedForObstacle) Serial.println(F("Obstacle gone, continuing"));
+    stoppedForObstacle = false;
+
     doLineSensorRoutine();
     doNavigationRoutine(currentStateCopy);
     doDriveRoutine(currentStateCopy);
@@ -61,6 +79,7 @@ void loop() {
   }
   lastInputState = currentInputState;
   doUltrasonicRoutine();
+  doSerialInputRoutine();
   doMainRoutine(currentInputState);
 
   

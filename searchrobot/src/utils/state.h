@@ -6,6 +6,7 @@ enum class STATE{
     ALIGNING,
     TURNING,
     RECOVERING,
+    GRABBING,
     STOPPED,
     UNKNOWN,
 };

@@ -12,6 +12,9 @@
 #define ULTRASONIC_ECHO_TIMEOUT_MICRO_SECONDS \
   ((unsigned long)(ULTRASONIC_MAX_DISTANCE_MILLI_METER * ULTRASONIC_MICRO_SECONDS_PER_MILLI_METER) + ULTRASONIC_ECHO_START_MARGIN_MICRO_SECONDS)
 
+static_assert(ULTRASONIC_RELEASE_DISTANCE_MILLI_METER > ULTRASONIC_STOP_DISTANCE_MILLI_METER,
+              "release distance must be above stop distance");
+
 // Written by the echo interrupt
 static volatile unsigned long echoStartMicroSeconds = 0;
 static volatile unsigned long echoDurationMicroSeconds = 0;
@@ -22,10 +25,17 @@ static unsigned long lastMeasureTimeInMilliSeconds = 0;
 static unsigned long triggerTimeInMicroSeconds = 0;
 static bool waitingForEcho = false;
 
-static float distanceMilliMeter = 0;
-static bool objectInRange = false;
+// Last measurements, for the running average
+static float recentMilliMeter[ULTRASONIC_AVERAGE_COUNT];
+static uint8_t recentCount = 0;
+static uint8_t recentNextIndex = 0;
 
-// Runs on every edge of ECHO: rising edge starts the timer, falling edge stops it.
+static float averageMilliMeter = ULTRASONIC_MAX_DISTANCE_MILLI_METER;
+static bool obstacleClose = false;
+static uint8_t consecutiveMisses = 0;
+
+// Runs on every edge of ECHO, so twice per measurement:
+// the rising edge starts the timer, the falling edge stops it.
 static void ultrasonicEchoISR(){
   unsigned long now = micros();
   if (digitalRead(ULTRASONIC_PIN_ECHO) == HIGH){
@@ -59,6 +69,35 @@ static void ultrasonicTrigger(){
   waitingForEcho = true;
 }
 
+static void ultrasonicAddMeasurement(float milliMeter){
+  consecutiveMisses = 0;
+  recentMilliMeter[recentNextIndex] = milliMeter;
+  recentNextIndex = (recentNextIndex + 1) % ULTRASONIC_AVERAGE_COUNT;
+  if (recentCount < ULTRASONIC_AVERAGE_COUNT) recentCount++;
+
+  float sum = 0;
+  for (uint8_t i = 0; i < recentCount; i++) sum += recentMilliMeter[i];
+  averageMilliMeter = sum / recentCount;
+
+  if (!obstacleClose && averageMilliMeter < ULTRASONIC_STOP_DISTANCE_MILLI_METER){
+    obstacleClose = true;
+  } else if (obstacleClose && averageMilliMeter > ULTRASONIC_RELEASE_DISTANCE_MILLI_METER){
+    obstacleClose = false;
+  }
+}
+
+// Out of range (no echo or too far). One miss is ignored; enough in a row
+// means nothing is in front, so the old close readings are thrown away.
+static void ultrasonicAddMiss(){
+  if (consecutiveMisses < ULTRASONIC_MISSES_FOR_NO_OBJECT) consecutiveMisses++;
+  if (consecutiveMisses < ULTRASONIC_MISSES_FOR_NO_OBJECT) return;
+
+  recentCount = 0;
+  recentNextIndex = 0;
+  averageMilliMeter = ULTRASONIC_MAX_DISTANCE_MILLI_METER;
+  obstacleClose = false;
+}
+
 static void ultrasonicCheckResult(){
   if (!waitingForEcho) return;
 
@@ -70,11 +109,14 @@ static void ultrasonicCheckResult(){
   if (done){
     waitingForEcho = false;
     float measuredMilliMeter = durationMicroSeconds / ULTRASONIC_MICRO_SECONDS_PER_MILLI_METER;
-    objectInRange = measuredMilliMeter <= ULTRASONIC_MAX_DISTANCE_MILLI_METER;
-    if (objectInRange) distanceMilliMeter = measuredMilliMeter;
+    if (measuredMilliMeter <= ULTRASONIC_MAX_DISTANCE_MILLI_METER){
+      ultrasonicAddMeasurement(measuredMilliMeter);
+    } else {
+      ultrasonicAddMiss(); // too far away
+    }
   } else if (micros() - triggerTimeInMicroSeconds > ULTRASONIC_ECHO_TIMEOUT_MICRO_SECONDS){
     waitingForEcho = false;
-    objectInRange = false;
+    ultrasonicAddMiss(); // no echo
   }
 }
 
@@ -88,9 +130,13 @@ void doUltrasonicRoutine(){
 }
 
 float ultrasonicGetDistanceMilliMeter(){
-  return distanceMilliMeter;
+  return averageMilliMeter;
 }
 
 bool ultrasonicIsObjectInRange(){
-  return objectInRange;
+  return recentCount > 0;
+}
+
+bool ultrasonicIsObstacleClose(){
+  return obstacleClose;
 }

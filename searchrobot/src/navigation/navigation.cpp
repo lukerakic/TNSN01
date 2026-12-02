@@ -1,6 +1,7 @@
 #include "navigation.h"
 #include "../sensor/linesensor.h"
 #include "../drive/drive.h"
+#include "../servo/servos.h"
 #include "../utils/state.h"
 #include "../utils/debug.h"
 #include "cell.h"
@@ -66,6 +67,11 @@ static void navigationTransitionToState(STATE state){
       linesensorDisarmDetector();
       currentAngleOffsetFromAnchorDirection = 0.0f;
       lastOdometryForAngleCalculation = driveGetOdometry();
+      break;
+
+    case STATE::GRABBING:
+      linesensorDisarmDetector();
+      servosStartGrabAndLift();
       break;
     
     case STATE::STOPPED:
@@ -396,6 +402,19 @@ static void doRecoveringRoutine(){
   //keep turning in some way to see if the line is seen again.
 }
 
+void navigationStartGrabbing(){
+  navigationTransitionToState(STATE::GRABBING);
+}
+
+static void doGrabbingRoutine(){
+  //the drive routine keeps the robot stopped in this state
+  doServosGrabAndLiftRoutine();
+  if (servosIsGrabAndLiftDone()){
+    stopReason = F("grab and lift done");
+    navigationTransitionToState(STATE::STOPPED);
+  }
+}
+
 static void doDefaultRoutine(){
   //maybe just stop?
 }
@@ -421,6 +440,10 @@ void doNavigationRoutine(STATE state) {
 
   case STATE::RECOVERING:
     doRecoveringRoutine();
+    break;
+
+  case STATE::GRABBING:
+    doGrabbingRoutine();
     break;
   
   case STATE::STOPPED:

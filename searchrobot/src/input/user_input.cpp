@@ -3,31 +3,47 @@
 #define DEBOUNCE_TIME_MS 30
 
 static MODE state = MODE::IDLE;
+static MODE switchState = MODE::IDLE; // debounced switches only
 static MODE candidate = MODE::IDLE;
 static unsigned long timeWhenCandidateLastUpdated = 0;
+static bool serialDriveOn = false;
 
 void userInputUpdateStatus(){
-    MODE loopReadingState = MODE::IDLE;
+    MODE switchReading = MODE::IDLE;
     if (digitalRead(INPUT_PIN_TOGGLE_DRIVE) == LOW) {
-        loopReadingState = MODE::NAVIGATING;
+        switchReading = MODE::NAVIGATING;
     } else if (digitalRead(INPUT_PIN_TOGGLE_CALIBRATE) == LOW) {
-        loopReadingState = MODE::CALIBRATING;
+        switchReading = MODE::CALIBRATING;
     } else {
-        loopReadingState = MODE::IDLE;
+        switchReading = MODE::IDLE;
     }
 
-    if(loopReadingState != candidate){
-        candidate = loopReadingState;
+    if(switchReading != candidate){
+        candidate = switchReading;
         timeWhenCandidateLastUpdated = millis();
-        return;
+    } else if ((millis() - timeWhenCandidateLastUpdated) > DEBOUNCE_TIME_MS && candidate != switchState){
+        switchState = candidate;
+        serialDriveOn = false; // a switch was really flipped, the switches take over
     }
-    if ((millis() - timeWhenCandidateLastUpdated) > DEBOUNCE_TIME_MS){
-        state = candidate;
+
+    // The 'drive' command from the terminal does the same as the drive switch.
+    if (switchState == MODE::NAVIGATING || serialDriveOn) {
+        state = MODE::NAVIGATING;
+    } else {
+        state = switchState;
     }
 }
 
 MODE userInputGetState(){
     return state;
+}
+
+void userInputSetSerialDrive(bool on){
+    serialDriveOn = on;
+}
+
+bool userInputIsSerialDriveOn(){
+    return serialDriveOn;
 }
 
 

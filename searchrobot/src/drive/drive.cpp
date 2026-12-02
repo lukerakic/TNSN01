@@ -256,6 +256,7 @@ void doDriveRoutine(STATE state) {
   switch (state)
   {
   case STATE::STOPPED:
+  case STATE::GRABBING:
   case STATE::UNKNOWN:
     driveStop();
     break;

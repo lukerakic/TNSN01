@@ -257,6 +257,7 @@ void doDriveRoutine(STATE state) {
   {
   case STATE::STOPPED:
   case STATE::GRABBING:
+  case STATE::EXITING: //placeholder: holds still until exiting is implemented
   case STATE::UNKNOWN:
     driveStop();
     break;

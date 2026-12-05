@@ -39,20 +39,6 @@ void doMainRoutine(MODE inputState){
   case MODE::NAVIGATING:
   {
     STATE currentStateCopy = stateGetState();  
-
-    // Obstacle within ULTRASONIC_STOP_DISTANCE_MILLI_METER: stop and pause
-    // navigation until it is further away than ULTRASONIC_RELEASE_DISTANCE_MILLI_METER.
-    // Not while grabbing: the object being grabbed is that close on purpose.
-    static bool stoppedForObstacle = false;
-    if (ultrasonicIsObstacleClose() && currentStateCopy != STATE::GRABBING){
-      if (!stoppedForObstacle) Serial.println(F("Obstacle close, stopping"));
-      stoppedForObstacle = true;
-      driveStop();
-      break;
-    }
-    if (stoppedForObstacle) Serial.println(F("Obstacle gone, continuing"));
-    stoppedForObstacle = false;
-
     doLineSensorRoutine();
     doNavigationRoutine(currentStateCopy);
     doDriveRoutine(currentStateCopy);

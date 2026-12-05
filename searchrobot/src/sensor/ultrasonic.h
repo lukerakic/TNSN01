@@ -18,12 +18,8 @@
 #define ULTRASONIC_MISSES_FOR_NO_OBJECT 3
 
 // The distance used everywhere is the average of the last this many valid measurements.
-#define ULTRASONIC_AVERAGE_COUNT 3
-
-// Obstacle detection on the averaged distance. The obstacle counts as gone only
-// once the average is above the release distance, so it doesn't flicker at 80 mm.
-#define ULTRASONIC_STOP_DISTANCE_MILLI_METER 80
-#define ULTRASONIC_RELEASE_DISTANCE_MILLI_METER 100
+// 1 = no averaging, every new measurement is used directly (fastest reaction, more noise).
+#define ULTRASONIC_AVERAGE_COUNT 1
 
 void ultrasonicInit();
 
@@ -32,6 +28,11 @@ void ultrasonicInit();
 // once the echo interrupt has timed it.
 void doUltrasonicRoutine();
 
+// false: stop measuring, the object counts as not in range.
+// true: start measuring again from scratch. Both throw away old readings.
+// Navigation turns it off while grabbing, so the arm isn't seen as an object.
+void ultrasonicSetEnabled(bool enabled);
+
 // Average of the last ULTRASONIC_AVERAGE_COUNT valid measurements.
 // Returns ULTRASONIC_MAX_DISTANCE_MILLI_METER when there is no object in front.
 float ultrasonicGetDistanceMilliMeter();
@@ -39,7 +40,3 @@ float ultrasonicGetDistanceMilliMeter();
 // False before the first valid measurement and after ULTRASONIC_MISSES_FOR_NO_OBJECT
 // out-of-range measurements in a row, until the next valid one.
 bool ultrasonicIsObjectInRange();
-
-// True from when the averaged distance drops below ULTRASONIC_STOP_DISTANCE_MILLI_METER
-// until it rises above ULTRASONIC_RELEASE_DISTANCE_MILLI_METER.
-bool ultrasonicIsObstacleClose();

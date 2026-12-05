@@ -15,6 +15,7 @@ static uint8_t lineLength = 0;
 
 void serialInputPrintHelp(){
   Serial.println(F("Commands: 'drive' starts navigating, 'stop' stops it (switches off)"));
+  Serial.println(F("TEMP: 'grab' runs grab and lift (IDLE mode)")); // TEMP
   Serial.println(F("Servo commands (IDLE mode): <value> for claw, or <1 claw|2 arm> <value>"));
   Serial.print(F("Value 0..180 = degrees, "));
   Serial.print(SERVO_MIN_PULSE_MICRO_SECONDS);
@@ -113,6 +114,15 @@ void doSerialInputRoutine(){
         serialInputApplyStopCommand();
         continue;
       }
+      if (strcasecmp(word, "grab") == 0){ // TEMP: run grab and lift from the terminal
+        if (userInputGetState() != MODE::IDLE){ // TEMP
+          Serial.println(F("'grab' ignored: only works while not driving or calibrating")); // TEMP
+        } else { // TEMP
+          servosStartGrabAndLift(); // TEMP: doServosGrabAndLiftRoutine() runs it in IDLE, see searchrobot.ino
+          Serial.println(F("Grab and lift started")); // TEMP
+        } // TEMP
+        continue; // TEMP
+      } // TEMP
     }
 
     if (userInputGetState() != MODE::IDLE){

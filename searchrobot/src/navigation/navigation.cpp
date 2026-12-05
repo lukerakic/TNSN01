@@ -2,6 +2,7 @@
 #include "../sensor/linesensor.h"
 #include "../drive/drive.h"
 #include "../servo/servos.h"
+#include "../sensor/ultrasonic.h"
 #include "../utils/state.h"
 #include "../utils/debug.h"
 #include "cell.h"
@@ -24,6 +25,21 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 #define EXAMING_SPEED_MM_PER_SECOND 50.0f
 #define TURNING_SPEED_MM_PER_SECOND 100.0f
 #define ALIGNING_SPEED_MM_PER_SECOND 50.0f
+#define APPROACHING_SPEED_MM_PER_SECOND 25.0f
+
+//APPROACHING: averaged ultrasonic distances
+#define APPROACHING_START_DISTANCE_MM 110.0f  //FOLLOWING -> APPROACHING
+#define APPROACHING_GRAB_DISTANCE_MM 100.0f   //APPROACHING -> GRABBING
+#define APPROACHING_LOST_DISTANCE_MM 150.0f   //APPROACHING -> STOPPED, object went away
+#define APPROACHING_PAUSE_MILLI_SECONDS 300   //stand still before creeping
+static_assert(APPROACHING_GRAB_DISTANCE_MM < APPROACHING_START_DISTANCE_MM);
+static_assert(APPROACHING_LOST_DISTANCE_MM > APPROACHING_START_DISTANCE_MM);
+
+// TEMP: bench testing without a line. 1 = ignore the line sensor and drive straight,
+// using encoder distance to hold the heading. Must be removed before pushing.
+#define TEMP_DRIVE_STRAIGHT 1 // TEMP
+#define TEMP_STRAIGHT_SPEED_MM_PER_SECOND 50.0f // TEMP: slower than FOLLOWING_SPEED for the bench
+#define TEMP_STRAIGHT_HEADING_KP 2.0f // TEMP: mm/s of speed difference per mm of wheel distance difference
 
 //LOCALIZATION:
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
@@ -39,6 +55,10 @@ static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
 
 //ALIGNING:
 static float targetOdometryWhereAligned = 0.0f;
+
+#if TEMP_DRIVE_STRAIGHT // TEMP
+static Odometry tempStraightStartOdometry = {0.0, 0.0}; // TEMP
+#endif // TEMP
 
 //UTILS:
 static unsigned long stateEntryTimeInMilliSeconds = 0;
@@ -66,6 +86,13 @@ static void navigationTransitionToState(STATE state){
       linesensorDisarmDetector();
       currentAngleOffsetFromAnchorDirection = 0.0f;
       lastOdometryForAngleCalculation = driveGetOdometry();
+      break;
+
+    case STATE::APPROACHING:
+      linesensorDisarmDetector();
+      Serial.print(F("Object at "));
+      Serial.print(ultrasonicGetDistanceMilliMeter(), 0);
+      Serial.println(F(" mm, approaching"));
       break;
 
     case STATE::GRABBING:
@@ -121,10 +148,55 @@ void navigationStart() {
 
   linesensorStart();
 
+#if TEMP_DRIVE_STRAIGHT // TEMP
+  tempStraightStartOdometry = driveGetOdometry(); // TEMP
+#endif // TEMP
+
   navigationTransitionToState(STATE::FOLLOWING);
+}
+
+static void navigationFollowLineAtSpeed(float speed){
+  float controlSignal = linesensorGetControlSignal();
+  float clampedControlSignal = constrain(controlSignal,-1.0,1.0);
+  float absClampedControlSignal = fabs(clampedControlSignal);
+  
+  if ( clampedControlSignal > 0){ //GO LEFT -> left wheel is inner and right is outer
+    float leftTargetSpeed = speed * (1 - absClampedControlSignal);
+    float rightTargetSpeed = speed;
+    driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
+  } else { //GO RIGHT -> left wheel is outer and right is inner
+    float leftTargetSpeed = speed;
+    float rightTargetSpeed = speed * (1 - absClampedControlSignal);
+    driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
+  }
+}
+
+#if TEMP_DRIVE_STRAIGHT // TEMP
+// TEMP: keep both wheels at the same distance travelled since navigationStart().
+static void tempDriveStraightAtSpeed(float speed){ // TEMP
+  Odometry odometry = driveGetOdometry(); // TEMP
+  float leftDistance = odometry.leftMotorDistanceMilliMeter - tempStraightStartOdometry.leftMotorDistanceMilliMeter; // TEMP
+  float rightDistance = odometry.rightMotorDistanceMilliMeter - tempStraightStartOdometry.rightMotorDistanceMilliMeter; // TEMP
+  float correction = constrain(TEMP_STRAIGHT_HEADING_KP * (leftDistance - rightDistance), -speed / 2, speed / 2); // TEMP
+  driveSetTargetMotorSpeed(speed - correction, speed + correction); // TEMP: left ahead -> slow left, speed up right
+} // TEMP
+#endif // TEMP
+
+static bool navigationObjectIsWithin(float distanceMilliMeter){
+  return ultrasonicIsObjectInRange() && ultrasonicGetDistanceMilliMeter() < distanceMilliMeter;
 }
  
 static void doFollowingRoutine() {
+  if (navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM)){
+    navigationTransitionToState(STATE::APPROACHING);
+    return;
+  }
+
+#if TEMP_DRIVE_STRAIGHT // TEMP: no line sensor, no junctions, no lost line
+  tempDriveStraightAtSpeed(TEMP_STRAIGHT_SPEED_MM_PER_SECOND); // TEMP
+  return; // TEMP
+#endif // TEMP
+
   DETECTOR_PHASE lineSensorDetectorPhase = linesensorGetDetectorPhase();
   if (lineSensorDetectorPhase == DETECTOR_PHASE::RECORDING || lineSensorDetectorPhase == DETECTOR_PHASE::CAPTURED){
     navigationTransitionToState(STATE::EXAMING);
@@ -135,19 +207,7 @@ static void doFollowingRoutine() {
     return;
   }
 
-  float controlSignal = linesensorGetControlSignal();
-  float clampedControlSignal = constrain(controlSignal,-1.0,1.0);
-  float absClampedControlSignal = fabs(clampedControlSignal);
-  
-  if ( clampedControlSignal > 0){ //GO LEFT -> left wheel is inner and right is outer
-    float leftTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND * (1 - absClampedControlSignal);
-    float rightTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND;
-    driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
-  } else { //GO RIGHT -> left wheel is outer and right is inner
-    float leftTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND;
-    float rightTargetSpeed = FOLLOWING_SPEED_MM_PER_SECOND * (1 - absClampedControlSignal);
-    driveSetTargetMotorSpeed(leftTargetSpeed, rightTargetSpeed);
-  }
+  navigationFollowLineAtSpeed(FOLLOWING_SPEED_MM_PER_SECOND);
 }
 
 TURN_ACTION getDesiredTurnFromExplorationRoute(){
@@ -410,6 +470,31 @@ void navigationStartGrabbing(){
   navigationTransitionToState(STATE::GRABBING);
 }
 
+static void doApproachingRoutine(){
+  if (!navigationObjectIsWithin(APPROACHING_LOST_DISTANCE_MM)){
+    stopReason = F("object lost while approaching");
+    navigationTransitionToState(STATE::STOPPED);
+    return;
+  }
+
+  if (millis() - stateEntryTimeInMilliSeconds < APPROACHING_PAUSE_MILLI_SECONDS){
+    driveSetTargetMotorSpeed(0, 0);
+    return;
+  }
+
+  if (navigationObjectIsWithin(APPROACHING_GRAB_DISTANCE_MM)){
+    navigationTransitionToState(STATE::GRABBING);
+    return;
+  }
+
+#if TEMP_DRIVE_STRAIGHT // TEMP
+  tempDriveStraightAtSpeed(APPROACHING_SPEED_MM_PER_SECOND); // TEMP
+  return; // TEMP
+#endif // TEMP
+
+  navigationFollowLineAtSpeed(APPROACHING_SPEED_MM_PER_SECOND);
+}
+
 static void doGrabbingRoutine(){
   //the drive routine keeps the robot stopped in this state
   doServosGrabAndLiftRoutine();
@@ -444,6 +529,10 @@ void doNavigationRoutine(STATE state) {
 
   case STATE::RECOVERING:
     doRecoveringRoutine();
+    break;
+
+  case STATE::APPROACHING:
+    doApproachingRoutine();
     break;
 
   case STATE::GRABBING:

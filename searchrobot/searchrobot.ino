@@ -35,16 +35,22 @@ void doMainRoutine(MODE inputState){
     break;
   case MODE::IDLE:
     driveStop();
+    doServosGrabAndLiftRoutine(); // TEMP: lets the 'grab' serial command run the sequence in IDLE
     break;
   case MODE::NAVIGATING:
   {
     STATE currentStateCopy = stateGetState();  
 
-    // Obstacle within ULTRASONIC_STOP_DISTANCE_MILLI_METER: stop and pause
-    // navigation until it is further away than ULTRASONIC_RELEASE_DISTANCE_MILLI_METER.
-    // Not while grabbing: the object being grabbed is that close on purpose.
+    // Safety net: obstacle within ULTRASONIC_STOP_DISTANCE_MILLI_METER while turning,
+    // aligning etc. stops and pauses navigation until it is further away than
+    // ULTRASONIC_RELEASE_DISTANCE_MILLI_METER. While following, navigation approaches
+    // and grabs the object instead (see APPROACHING in navigation.cpp).
+    bool stateHandlesObject =
+      currentStateCopy == STATE::FOLLOWING ||
+      currentStateCopy == STATE::APPROACHING ||
+      currentStateCopy == STATE::GRABBING;
     static bool stoppedForObstacle = false;
-    if (ultrasonicIsObstacleClose() && currentStateCopy != STATE::GRABBING){
+    if (ultrasonicIsObstacleClose() && !stateHandlesObject){
       if (!stoppedForObstacle) Serial.println(F("Obstacle close, stopping"));
       stoppedForObstacle = true;
       driveStop();

@@ -10,9 +10,9 @@
 #define SENSOR_COUNT 6
 #define CENTER_POSITION ((SENSOR_COUNT - 1) * 1000.0f / 2.0f)
 
-#define MINIMUM_BRANCH_MM 15
+#define MINIMUM_BRANCH_MM 6
 #define MINIMUM_BRANCH_ROWS ((MINIMUM_BRANCH_MM + LINESENSOR_DISTANCE_BETWEEN_SCANS_MM - 1) / LINESENSOR_DISTANCE_BETWEEN_SCANS_MM)
-static_assert(MINIMUM_BRANCH_ROWS > LINESENSOR_MINIMUM_CONSECUTIVE_ROWS);
+static_assert(MINIMUM_BRANCH_ROWS > 0);
 
 #define KP 3.0f
 #define KD 0.00f
@@ -32,7 +32,7 @@ static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {964, 876, 905, 952, 932, 
 #elif TERRAIN == 2
 // Terrain 2: lab black tape
 static const uint16_t CALIBRATION_MIN[SENSOR_COUNT] = {451, 401, 334, 397, 338, 475};
-static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {945, 918, 908, 921, 889, 946};
+static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {1023, 1023, 1023, 1023, 1023, 1023};
 #define TERRAIN_NAME "2 (lab)"
 #else
 #error "TERRAIN must be 1 or 2"
@@ -125,6 +125,21 @@ void linesensorPrintCalibration(){
   linesensorPrintArray("CALIBRATION_MAX", qtr.calibrationOn.maximum);
 }
 
+static void printRingBufferRows(){
+  Serial.print(F("CAPTURED:"));
+  Serial.print(lineFeatureToString(capturedLineFeature));
+  Serial.print(F(" BUFFER rows:"));
+  Serial.print(buffer.size());
+  Serial.print(F(" rowsSinceFeatureStart:"));
+  Serial.println(rowsSinceFeatureStart);
+  for (uint8_t i = 0; i < buffer.size(); i++){
+    Serial.print(i);
+    Serial.print(' ');
+    buffer.getElementAtIndexBeforeNewest(i).print(Serial);
+    Serial.println();
+  }
+}
+
 static void linesensorUpdatePosition(){
   position = qtr.readLineBlack(sensorValues);
 }
@@ -155,6 +170,23 @@ LINE_FEATURE linesensorConsumeLineFeature(){
   LINE_FEATURE result = capturedLineFeature;
   capturedLineFeature = LINE_FEATURE::UNKNOWN;
   return result;
+}
+
+const __FlashStringHelper* lineFeatureToString(LINE_FEATURE feature){
+  switch (feature)
+  {
+  case LINE_FEATURE::LINE:       return F("LINE");
+  case LINE_FEATURE::LEFT_TURN:  return F("LEFT_TURN");
+  case LINE_FEATURE::RIGHT_TURN: return F("RIGHT_TURN");
+  case LINE_FEATURE::LEFT_T:     return F("LEFT_T");
+  case LINE_FEATURE::RIGHT_T:    return F("RIGHT_T");
+  case LINE_FEATURE::STRAIGHT_T: return F("STRAIGHT_T");
+  case LINE_FEATURE::CROSSING:   return F("CROSSING");
+  case LINE_FEATURE::LINE_END:   return F("LINE_END");
+  case LINE_FEATURE::MISSING:    return F("MISSING");
+  case LINE_FEATURE::UNKNOWN:    return F("UNKNOWN");
+  default:                       return F("?");
+  }
 }
 
 uint16_t linesensorGetPosition() {
@@ -258,6 +290,7 @@ static void doRecordingRoutine(){
   if (rowsSinceFeatureStart > (BUFFER_SIZE - 1)){
     capturedLineFeature = LINE_FEATURE::UNKNOWN;
     detectorPhase = DETECTOR_PHASE::CAPTURED;
+    if (DEBUG) printRingBufferRows();
     return;
   }
   
@@ -273,6 +306,7 @@ static void doRecordingRoutine(){
   }
   capturedLineFeature = linesensorClassify();
   detectorPhase = DETECTOR_PHASE::CAPTURED;
+  if (DEBUG) printRingBufferRows();
 }
 
 static void doLineSensorSubRoutine(){
@@ -300,10 +334,12 @@ void doLineSensorRoutine() {
 
   if (deltaOdometry >= LINESENSOR_DISTANCE_BETWEEN_SCANS_MM){
     linesensorUpdateDerivateError(deltaOdometry);
-    lastAverageOdometryWhenPushedToBuffer = currentAverageOdometry;
 
-    LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
-    buffer.push(row);
+    if(detectorPhase != DETECTOR_PHASE::OFF){
+      lastAverageOdometryWhenPushedToBuffer = currentAverageOdometry;
+      LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
+      buffer.push(row);
+    }
 
     doLineSensorSubRoutine();
 

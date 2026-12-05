@@ -11,8 +11,8 @@
 
 #define NAVIGATION_STRATEGY_CHOICE (NAVIGATION_STRATEGY::ROUTE)
 
-#define AXEL_LENGTH_MM 152.0f //placeholdervalue  
-#define SENSOR_TO_AXEL_LENGTH_MM 133.0f
+#define AXEL_LENGTH_MM 178.0f //placeholdervalue  
+#define SENSOR_TO_AXEL_LENGTH_MM 68.0f
 #define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
 static_assert(ALIGNING_DISTANCE_MM > 0);
 #define DISTANCE_BETWEEN_CELL_CENTERS 300.0f
@@ -190,22 +190,22 @@ static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAc
   switch (feature)
   {
   case LINE_FEATURE::LEFT_TURN:
-    return turnAction == TURN_ACTION::LEFT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::RIGHT_TURN:
-    return turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::LEFT_T:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::RIGHT_T:
-    return turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::STRAIGHT_T:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::CROSSING:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::LINE_END:
     return turnAction == TURN_ACTION::AROUND;
@@ -219,7 +219,7 @@ static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAc
 }
 
 static void planActionsFromFeatureWithStrategyRoute(LINE_FEATURE feature){
-  //TEMP:
+  /* //TEMP:
   static const TURN_ACTION ROUTE_FOR_STRATEGY_ROUTE[] = {
     TURN_ACTION::STRAIGHT,
     TURN_ACTION::RIGHT,
@@ -234,7 +234,7 @@ static void planActionsFromFeatureWithStrategyRoute(LINE_FEATURE feature){
     TURN_ACTION::LEFT,
     TURN_ACTION::LEFT
   };
-  const uint16_t ROUTE_FOR_STRATEGY_ROUTE_LEN = sizeof(ROUTE_FOR_STRATEGY_ROUTE) / sizeof(ROUTE_FOR_STRATEGY_ROUTE[0]);
+  const uint16_t ROUTE_FOR_STRATEGY_ROUTE_LEN = sizeof(ROUTE_FOR_STRATEGY_ROUTE) / sizeof(ROUTE_FOR_STRATEGY_ROUTE[0]); */
 
   if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN){
     stopReason = F("end of route");
@@ -403,7 +403,7 @@ static void doTurningRoutine(){
   bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
 
-  /* if(DEBUG){
+  if(DEBUG){
     Serial.print(F("angle:"));
     Serial.print(currentAngleOffsetFromAnchorDirection);
     Serial.print(F("  hasPassedMinimumAngle: "));
@@ -412,7 +412,7 @@ static void doTurningRoutine(){
     Serial.print(hasPassedMaximumAngle);
     Serial.print(F("  isLineCentered"));
     Serial.println(isLineCentered);
-  } */
+  }
 
 
   if (hasPassedMaximumAngle){

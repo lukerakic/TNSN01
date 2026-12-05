@@ -1,6 +1,6 @@
 # searchrobot TODO
 
-Findings from the review on 2026-11-28. Ordered by dependency: each block stands on the previous one.
+Findings from the review on 2026-11-28, updated 2026-12-05 after the hardware tests. Ordered by dependency: each block stands on the previous one.
 
 ## 1. Drive (blocking)
 - [x] 1a. Encoder ISR adds speed instead of ±1 tick (`drive.cpp:32-33`); direction from commanded direction
@@ -11,6 +11,12 @@ Findings from the review on 2026-11-28. Ordered by dependency: each block stands
 - [x] 1f. Feedforward + PI (anti-windup, integral reset on 0 / sign change); I/D currently per µs
 - [x] 1g. Speed quantization (~5 ticks per 5 ms window): longer window or filter
 - [x] 1h. First control step after a stop uses stale time and ticks (dt of seconds); `driveStop()` should refresh them
+- [ ] 1i. Speed measurement still coarse: 1 tick ≈ 0.21 mm ≈ 21 mm/s per 10 ms window, `SPEED_LOW_PASS_FILTER_K 1.0` (no filter); at 50 mm/s `act` jumps 38/57. Longer window or filter K ≈ 0.3-0.5. Before 1k
+- [ ] 1j. Integral grows even with KI 0 and only resets on target 0 / sign change; reset on state change or large target change (otherwise FOLLOWING's I carries into EXAMING/ALIGNING)
+- [ ] 1k. KI > 0 (after 1i, 1j): P-only leaves ~190 at target 200, ~45 at target 50; also covers the left wheel's higher start-up friction
+- [ ] 1l. EXAMING doesn't slow down: from 200 to target 50 the P term goes negative -> PWM 0 -> robot coasts through the junction at 120-195 mm/s. Accept (and drop EXAMING_SPEED) or brake / slow down before the junction
+- [ ] 1m. Saturation factor `targetSpeedScale`: same factor on both targets (keeps ratio), requested targets untouched, triggered on steady-state need (FF + KI·I) > ~230 PWM (not on P transients), down fast / up slow, 0.1 <= s <= 1, reset in `driveStop()`, `scale:` in telemetry. Protection for higher speeds / weak battery; not active at 200 mm/s
+- [ ] 1n. `driveStop()` doesn't reset `controlSignalLeft/Right` -> stale PWM in telemetry after a stop
 
 ## 2. Main loop and start
 - [x] 2a. `lastTime` never updated (`searchrobot.ino:91`); deltaTime = uptime
@@ -30,6 +36,8 @@ Findings from the review on 2026-11-28. Ordered by dependency: each block stands
 - [x] 3g. Overflow -> OFF leaves navigation stuck in Examining
 - [x] 3h. Silent guarded phase setters; Consume -> WATCHING vs doc OFF
 - [x] 3i. Row spacing 1 mm, trigger rows, window before trigger: reconcile doc vs code
+- [ ] 3j. Straight-through junctions sometimes classified `LINE` -> route index not advanced -> next junction "route turn not possible" (lab course runs 1-2, 2026-11-30; run 3 completed). Diagnose with 4q + row print (rows of the branch); then `MINIMUM_BRANCH_MM`, `DARK_ABOVE`/`LIGHT_BELOW` or junction speed (1l) (#16)
+- [ ] 3k. Line following KP 3 / KD 0 works at 200 mm/s (KP 30 oscillated). If FOLLOWING is raised: add KD, start ≈ 15 × KP (derivative is per mm)
 
 ## 4. Navigation
 - [x] 4a. Turning end conditions inverted; AROUND never ends
@@ -42,12 +50,16 @@ Findings from the review on 2026-11-28. Ordered by dependency: each block stands
 - [x] 4h. Per-state speeds instead of shared `speedAdjustmentValue`
 - [ ] 4i. Timeouts / bounds in every waiting state (Examining, Turning, Recovering)
 - [ ] 4j. Recovering implementation (stopgap now: transition to STOPPED)
-- [ ] 4k. Gap cells (2,4), (3,3) via map expectation; turns in gap cells end on the angle alone
-- [ ] 4l. Return leg to exit (route ends at (2,6)); `nextDirToExit`
-- [ ] 4m. Heading hold on distance difference (dL - dR) for straight driving without line (Examining, gap cells)
+- [ ] 4k. Gap cells (2,4), (3,3) via map expectation; turns in gap cells end on the angle alone (#14)
+- [ ] 4l. Return leg to exit (route ends at (2,6)); `nextDirToExit` (#15)
+- [ ] 4m. Heading hold on distance difference (dL - dR) for straight driving without line (Examining, gap cells) (#14)
 - [x] 4n. No-map test strategy behind a compile-time `#define`: random exit at junctions, AROUND at line ends
 - [x] 4o. Event prints, always on (not behind DEBUG): stop reason + pose in STOPPED's entry action, later a log per junction; reasons as `F()` strings
-- [ ] 4p. Route-per-junction test strategy for uneven test courses: one `{expected feature, turn action}` per capture, index +1 per capture; strategy define replaces `NAVIGATION_USE_MAP`
+- [x] 4p. Route strategy: one `TURN_ACTION` per capture (`ROUTE_FOR_STRATEGY_ROUTE` in `maze_data`), index +1 per accepted capture, conflict check against the feature; `NAVIGATION_STRATEGY_CHOICE` selects MAP / RANDOM / ROUTE
+- [ ] 4q. Capture log per feature, always on: feature, route index, planned action, average odometry (the "log per junction" part of 4o)
+- [ ] 4r. Cylinder pickup as a state chain like a junction: FOLLOWING (ultrasonic sees an object) -> confirm it is a cylinder (the "person", a wooden block) and not a wall: consistent readings, and the measured distance clearly shorter than the distance to the next wall ahead from the map (needs 4s, same distance lookup as 4t) -> APPROACHING (drive measured distance minus grab distance) -> GRABBING (servo sequence) -> FOLLOWING (#17)
+- [ ] 4s. Localization in MAP mode: pose (cell, heading, progress since last junction) kept up to date continuously, not only at captures, and printed in the navigation telemetry profile (`debugPrintNavigationTelemetry` is empty, see 2f); verify it after the recent changes (#18)
+- [ ] 4t. Distance to the next junction from the map (needs 4s): slow down to EXAMING speed some distance before it, so the junction is examined at low speed and not overrun; fixes the coasting in 1l at its source (#19)
 
 ## 5. Cleanup
 - [x] 5a. Delete stale `src/utils/maze_data.h` (same include guard, different `Cell`)
@@ -55,12 +67,21 @@ Findings from the review on 2026-11-28. Ordered by dependency: each block stands
 - [x] 5c. `#define DARK_ABOVE 600;` trailing semicolons
 - [x] 5d. `#pragma once` in `navigation.cpp`; redundant guard + pragma in `maze_data.h`
 - [x] 5e. `linesensorClassify` takes buffer by value and shadows global; row helpers not `const`
+- [ ] 5f. Temporary route inside `planActionsFromFeatureWithStrategyRoute` -> `maze_data` as the lab test course (or remove)
+- [ ] 5g. Stop report prints `ROUTE_FOR_STRATEGY_MAP[routeIndex]` also in ROUTE mode
+- [ ] 5h. Remove commented-out debug prints (sensor values, turn angle) once diagnosis is done
+- [ ] 5i. Remove the obstacle check from `searchrobot.ino` (orchestration in main); replaced by 4r
+- [ ] 5j. `doServosGrabAndLiftRoutine()` is called from navigation's GRABBING routine; call it from the main loop every pass, navigation only starts it and checks done
+
+## 6. Hardware
+- [ ] 6a. Encoder noise at high motor current: without filter the odometry counted up to ~2x at 230-255 PWM. Stopgap: ISR glitch filter `ENCODER_MIN_TICK_INTERVAL_US 150` (safe up to ~470 mm/s). Odometry verified only up to ~160 PWM (~230 mm/s). Fix: external pull-ups ~4.7 kΩ on pins 3/7, 1-10 nF to GND, 100 nF across motor terminals, encoder wires away from motor wires; then re-run the encoder test and try lowering/removing the filter
+- [ ] 6b. Line sensor reads darker under motor load (floor 400 -> ~990); workaround `DARK_ABOVE 850 / LIGHT_BELOW 750`. Same root cause as 6a (supply/ground); after the fix lower the thresholds (helps 3j)
 
 ## Measurements
-- [ ] M1. COUNTS_PER_REV: 10 hand turns -> 9600?
-- [ ] M2. Axle length (track width)
-- [ ] M3. Sensor-to-axle distance
-- [ ] M4. Max speed under load, and the PWM -> speed curve (deadband, k) for feedforward
+- [ ] M1. COUNTS_PER_REV / wheel diameter: scale within ~5 % (100 PWM, 2 s: odometry 313 mm vs tape ~330, 2026-11-30). For exact: long run (100 PWM, 5 s) with precise tape, then `WHEEL_DIMATER_MM = 65 · tape / odometry`
+- [x] M2. Axle length (track width): 178 mm (`AXEL_LENGTH_MM`)
+- [x] M3. Sensor-to-axle distance: 62 mm (`SENSOR_TO_AXEL_LENGTH_MM`) -> aligning distance ≈ 40 mm
+- [x] M4. PWM -> speed curve (`src/utils/encoder_test`, 2026-11-30): linear 40-160 PWM -> feedforward DB 12, K 0.655; v_max ≈ 390 mm/s at 255 (tape-verified); points 180-245 inflated by encoder noise (6a); left wheel starts at ~25 PWM, right at ~15. Note: left forward pin moved 10 -> 13 (other timer) afterwards; re-check the left curve. Half-empty battery run still to do
 
 ## Only if testing shows the need
 - Acceleration ramp on the targets in drive, if the wheels slip or the robot jerks at starts/stops (check: does Aligning's distance match a ruler?)

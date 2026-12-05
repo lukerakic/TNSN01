@@ -1,109 +1,91 @@
 
-#include "linesensor.h"
-
-#define forward_pin 12
-#define backward_pin 8
-#define right_forward 6
-#define right_backward 9
-#define left_forward 10
-#define left_backward 11
-
-#define left_enc_a 2      // interrupt-capable on Leonardo
-#define right_enc_a 7     // interrupt-capable on Leonardo
-
-const int motorSpeed = 200;             // 0-255
-const unsigned long debounceMs = 30;
-const float countsPerRev = 960.0;       // verify by turning the wheel one full turn by hand
-const float wheelDiameterMm = 65.0;     // change to your wheel
-
-enum Direction { STOPPED, FORWARD, BACKWARD };
-Direction currentDir = STOPPED;
-Direction candidateDir = STOPPED;
-unsigned long lastChangeTime = 0;
-
-volatile long leftCount = 0;
-volatile long rightCount = 0;
-volatile int8_t dirSign = 1;            // +1 forward, -1 backward
-
-void leftISR()  { leftCount  += dirSign; }
-void rightISR() { rightCount += dirSign; }
+#include "src/sensor/linesensor.h"
+#include "src/sensor/ultrasonic.h"
+#include "src/drive/drive.h"
+#include "src/servo/servos.h"
+#include "src/input/user_input.h"
+#include "src/input/serial_input.h"
+#include "src/navigation/navigation.h"
+#include "src/utils/state.h"
+#include "src/utils/debug.h"
 
 void setup() {
   Serial.begin(9600);
   Serial.println("Doing setup!");
 
-  linesensor_init();
-  linesensor_calibrate(250);
+  linesensorInit();
+  linesensorLoadCalibration();
 
-  pinMode(forward_pin, INPUT_PULLUP);
-  pinMode(backward_pin, INPUT_PULLUP);
-  pinMode(right_forward, OUTPUT);
-  pinMode(left_forward, OUTPUT);
-  pinMode(right_backward, OUTPUT);
-  pinMode(left_backward, OUTPUT);
+  ultrasonicInit();
+  driveInit();
+  servosInit();
 
-  pinMode(left_enc_a, INPUT_PULLUP);
-  pinMode(right_enc_a, INPUT_PULLUP);
-  attachInterrupt(digitalPinToInterrupt(left_enc_a), leftISR, RISING);
-  attachInterrupt(digitalPinToInterrupt(right_enc_a), rightISR, RISING);
+  userInputInit();
 
-  setDirection(STOPPED);
   Serial.println("Done with setup!");
+  serialInputPrintHelp();
+}
+
+void doMainRoutine(MODE inputState){
+  switch (inputState)
+  {
+  case MODE::CALIBRATING:
+    linesensorCalibrate();
+    driveStop();
+    break;
+  case MODE::IDLE:
+    driveStop();
+    break;
+  case MODE::NAVIGATING:
+  {
+    STATE currentStateCopy = stateGetState();  
+
+    // Obstacle within ULTRASONIC_STOP_DISTANCE_MILLI_METER: stop and pause
+    // navigation until it is further away than ULTRASONIC_RELEASE_DISTANCE_MILLI_METER.
+    // Not while grabbing: the object being grabbed is that close on purpose.
+    static bool stoppedForObstacle = false;
+    if (ultrasonicIsObstacleClose() && currentStateCopy != STATE::GRABBING){
+      if (!stoppedForObstacle) Serial.println(F("Obstacle close, stopping"));
+      stoppedForObstacle = true;
+      driveStop();
+      break;
+    }
+    if (stoppedForObstacle) Serial.println(F("Obstacle gone, continuing"));
+    stoppedForObstacle = false;
+
+    doLineSensorRoutine();
+    doNavigationRoutine(currentStateCopy);
+    doDriveRoutine(currentStateCopy);
+  }
+    break;
+  
+  default:
+    driveStop();
+    break;
+  }
 }
 
 void loop() {
-  bool forward = (digitalRead(forward_pin) == LOW);
-  bool backward = (digitalRead(backward_pin) == LOW);
-
-  Direction newDir;
-  if (forward && !backward) newDir = FORWARD;
-  else if (backward && !forward) newDir = BACKWARD;
-  else newDir = STOPPED;
-
-  if (newDir != candidateDir) {
-    candidateDir = newDir;
-    lastChangeTime = millis();
+  unsigned long loopStartTimeInMicroSeconds = micros();
+  userInputUpdateStatus();
+  static MODE lastInputState = MODE::IDLE;
+  MODE currentInputState = userInputGetState();
+  if(currentInputState == MODE::NAVIGATING && lastInputState != currentInputState) navigationStart();
+  if(currentInputState == MODE::CALIBRATING && lastInputState != MODE::CALIBRATING) linesensorStartCalibration();
+  if(lastInputState == MODE::CALIBRATING && currentInputState != MODE::CALIBRATING) {
+    Serial.println("Calibration done, paste into linesensor.cpp:");
+    linesensorPrintCalibration();
+    linesensorLoadCalibration(); // the sweep is only printed, driving uses the saved values
   }
-  if (candidateDir != currentDir && millis() - lastChangeTime >= debounceMs) {
-    setDirection(candidateDir);
-    currentDir = candidateDir;
-  }
+  lastInputState = currentInputState;
+  doUltrasonicRoutine();
+  doSerialInputRoutine();
+  doMainRoutine(currentInputState);
 
-  // Print distances twice a second
-  static unsigned long lastPrint = 0;
-  if (millis() - lastPrint >= 500) {
-    lastPrint = millis();
-    Serial.print("Left mm: ");
-    Serial.print(getDistanceMm(leftCount));
-    Serial.print("   Right mm: ");
-    Serial.print(getDistanceMm(rightCount));
-    float angle = linesensor_read_angle();
-    Serial.print("  Angle degree: ");
-    Serial.println(angle);
+  
+  if (DEBUG) {
+    debugPrintTelemetry();
+    debugReportLoopDuration(micros() - loopStartTimeInMicroSeconds);
   }
 }
 
-float getDistanceMm(volatile long &count) {
-  noInterrupts();
-  long c = count;      // copy safely while interrupts are off
-  interrupts();
-  return c / countsPerRev * PI * wheelDiameterMm;
-}
-
-void setDirection(Direction dir) {
-  if (dir == FORWARD) dirSign = 1;       // set before motors move
-  if (dir == BACKWARD) dirSign = -1;     // STOPPED keeps the last sign
-
-  analogWrite(right_forward, 0);
-  analogWrite(left_forward, 0);
-  analogWrite(right_backward, 0);
-  analogWrite(left_backward, 0);
-
-  if (dir == FORWARD) {
-    analogWrite(right_forward, motorSpeed);
-    analogWrite(left_forward, motorSpeed);
-  } else if (dir == BACKWARD) {
-    analogWrite(right_backward, motorSpeed);
-    analogWrite(left_backward, motorSpeed);
-  }
-}

@@ -334,10 +334,12 @@ void doLineSensorRoutine() {
 
   if (deltaOdometry >= LINESENSOR_DISTANCE_BETWEEN_SCANS_MM){
     linesensorUpdateDerivateError(deltaOdometry);
-    lastAverageOdometryWhenPushedToBuffer = currentAverageOdometry;
 
-    LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
-    buffer.push(row);
+    if(detectorPhase != DETECTOR_PHASE::OFF){
+      lastAverageOdometryWhenPushedToBuffer = currentAverageOdometry;
+      LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
+      buffer.push(row);
+    }
 
     doLineSensorSubRoutine();
 

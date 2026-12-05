@@ -373,7 +373,7 @@ static void doTurningRoutine(){
   bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
 
-  /* if(DEBUG){
+  if(DEBUG){
     Serial.print(F("angle:"));
     Serial.print(currentAngleOffsetFromAnchorDirection);
     Serial.print(F("  hasPassedMinimumAngle: "));

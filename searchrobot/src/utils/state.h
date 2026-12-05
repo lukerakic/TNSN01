@@ -5,6 +5,7 @@ enum class STATE{
     EXAMING,
     ALIGNING,
     TURNING,
+    BLIND_TRAVERSAL,
     RECOVERING,
     GRABBING,
     STOPPED,

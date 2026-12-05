@@ -40,6 +40,12 @@ static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
 //ALIGNING:
 static float targetOdometryWhereAligned = 0.0f;
 
+// 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+//BLIND TRAVERSAL:
+static float blindStartOdometry = 0.0f;
+static bool isBlindTurn = false;
+// 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
+
 //UTILS:
 static unsigned long stateEntryTimeInMilliSeconds = 0;
 static const __FlashStringHelper* stopReason = nullptr;
@@ -53,6 +59,9 @@ static void navigationTransitionToState(STATE state){
   {
     case STATE::FOLLOWING:
       linesensorArmDetector();
+      // 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+      isBlindTurn = false;
+      // 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
       break;
     
     case STATE::EXAMING:
@@ -67,6 +76,13 @@ static void navigationTransitionToState(STATE state){
       currentAngleOffsetFromAnchorDirection = 0.0f;
       lastOdometryForAngleCalculation = driveGetOdometry();
       break;
+
+    // 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+    case STATE::BLIND_TRAVERSAL:
+      linesensorDisarmDetector();
+      blindStartOdometry = driveGetAverageOdemetry();
+      break;
+    // 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
 
     case STATE::GRABBING:
       linesensorDisarmDetector();
@@ -115,6 +131,11 @@ void navigationStart() {
   plannedTurnAction = TURN_ACTION::STRAIGHT;
 
   targetOdometryWhereAligned = driveGetAverageOdemetry();
+
+  // 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+  blindStartOdometry = 0.0f;
+  isBlindTurn = false;
+  // 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
 
   stopReason = nullptr;
   lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
@@ -302,6 +323,65 @@ void planActionsFromFeature(LINE_FEATURE feature){
   }
 }
 
+// 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+static bool tryHandleBlindCellEntry() {
+  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
+    int rawCells = (int)round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
+    uint8_t cellsMoved = (uint8_t)(rawCells < 1 ? 1 : rawCells);
+
+    Coordinate destCoord = currentCoordinate;
+    for (uint8_t i = 0; i < cellsMoved; i++) {
+      if (neighborIndex(destCoord, currentHeading) < 0) {
+        return false;
+      }
+      destCoord = neighborCoordinate(destCoord, currentHeading);
+    }
+    if (cellAt(destCoord).lines() != 0) {
+      return false;
+    }
+
+    if (cellsMoved + routeIndex > ROUTE_FOR_STRATEGY_MAP_LEN) {
+      stopReason = F("cellsMoved + routeIndex > ROUTE_FOR_STRATEGY_MAP_LEN");
+      plannedTurnAction = TURN_ACTION::UNKNOWN;
+      navigationTransitionToState(STATE::STOPPED);
+      return true;
+    }
+    for (uint8_t i = routeIndex; i < routeIndex + cellsMoved; i++) {
+      if (currentHeading != ROUTE_FOR_STRATEGY_MAP[i]) {
+        stopReason = F("!explorationRouteSaysToGoStraightForCellsMoved");
+        plannedTurnAction = TURN_ACTION::UNKNOWN;
+        navigationTransitionToState(STATE::STOPPED);
+        return true;
+      }
+    }
+
+    currentCoordinate = destCoord;
+    routeIndex += cellsMoved;
+    if (routeIndex == ROUTE_FOR_STRATEGY_MAP_LEN) {
+      stopReason = F("routeIndex == ROUTE_FOR_STRATEGY_MAP_LEN");
+      plannedTurnAction = TURN_ACTION::UNKNOWN;
+      navigationTransitionToState(STATE::STOPPED);
+      return true;
+    }
+
+    plannedTurnAction = getDesiredTurnFromExplorationRoute();
+    navigationTransitionToState(STATE::BLIND_TRAVERSAL);
+    return true;
+  }
+
+  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::ROUTE) {
+    if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN || ROUTE_FOR_STRATEGY_ROUTE[routeIndex] == TURN_ACTION::AROUND) {
+      return false;
+    }
+    plannedTurnAction = ROUTE_FOR_STRATEGY_ROUTE[routeIndex++];
+    navigationTransitionToState(STATE::BLIND_TRAVERSAL);
+    return true;
+  }
+
+  return false;
+}
+// 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
+
 static void doExamingRoutine(){
   DETECTOR_PHASE lineSensorDetectorPhase = linesensorGetDetectorPhase();
   if (lineSensorDetectorPhase == DETECTOR_PHASE::RECORDING){
@@ -319,7 +399,11 @@ static void doExamingRoutine(){
     } else if(capturedLineFeature == LINE_FEATURE::LINE){
       navigationTransitionToState(STATE::FOLLOWING);
       return;
+    // 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+    } else if (capturedLineFeature == LINE_FEATURE::LINE_END && tryHandleBlindCellEntry()) {
+      return;
     }
+    // 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
 
     planActionsFromFeature(capturedLineFeature);
     averageOdmetryAtLastCapture = driveGetAverageOdemetry();
@@ -369,6 +453,22 @@ static void doTurningRoutine(){
   
   float turnedAngleInTurnDirection = currentAngleOffsetFromAnchorDirection * targetAngleSign;
   float targetAngleMagnitude = fabs(targetAngle);
+
+  // 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+  if (isBlindTurn) {
+    if (turnedAngleInTurnDirection >= targetAngleMagnitude) {
+      currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
+      averageOdmetryAtLastCapture = driveGetAverageOdemetry() - ALIGNING_DISTANCE_MM;
+      isBlindTurn = false;
+      plannedTurnAction = TURN_ACTION::STRAIGHT;
+      navigationTransitionToState(STATE::BLIND_TRAVERSAL);
+      return;
+    }
+    driveSetTargetMotorSpeed(-targetAngleSign * TURNING_SPEED_MM_PER_SECOND, targetAngleSign * TURNING_SPEED_MM_PER_SECOND);
+    return;
+  }
+  // 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
+
   bool hasPassedMinimumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES;
   bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
@@ -393,12 +493,43 @@ static void doTurningRoutine(){
   
   if (hasPassedMinimumAngle && isLineCentered){
     currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
+    averageOdmetryAtLastCapture = driveGetAverageOdemetry() - ALIGNING_DISTANCE_MM;
     navigationTransitionToState(STATE::FOLLOWING);
     return;
   }
 
   driveSetTargetMotorSpeed(-targetAngleSign * TURNING_SPEED_MM_PER_SECOND, targetAngleSign * TURNING_SPEED_MM_PER_SECOND);
 }
+
+// 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+static void doBlindTraversalRoutine() {
+  float traveled = driveGetAverageOdemetry() - blindStartOdometry;
+
+  // Safety cutoff in case the robot misses the exit line
+  if (traveled > DISTANCE_BETWEEN_CELL_CENTERS * 1.5f) {
+    stopReason = F("blind traversal exceeded max distance without finding line");
+    navigationTransitionToState(STATE::STOPPED);
+    return;
+  }
+
+  // Case 1: Need to turn inside the blind cell -> drive to cell center (~182 mm past LINE_END capture), then turn
+  if (plannedTurnAction != TURN_ACTION::STRAIGHT) {
+    float distanceToBlindCenter = (DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) + SENSOR_TO_AXEL_LENGTH_MM - 30.0f;
+    if (traveled >= distanceToBlindCenter) {
+      isBlindTurn = true;
+      navigationTransitionToState(STATE::TURNING);
+      return;
+    }
+  } else if (linesensorAnyIsDark()) {
+    // Case 2: Driving straight through or exiting after a blind turn -> resume line following on contact
+    averageOdmetryAtLastCapture = driveGetAverageOdemetry() - (DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) - ALIGNING_DISTANCE_MM;
+    navigationTransitionToState(STATE::FOLLOWING);
+    return;
+  }
+
+  driveSetTargetMotorSpeed(TURNING_SPEED_MM_PER_SECOND, TURNING_SPEED_MM_PER_SECOND);
+}
+// 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
 
 static void doRecoveringRoutine(){
   stopReason = F("lost the line, went to recovering state");
@@ -441,6 +572,12 @@ void doNavigationRoutine(STATE state) {
   case STATE::TURNING:
     doTurningRoutine();
     break;
+
+  // 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
+  case STATE::BLIND_TRAVERSAL:
+    doBlindTraversalRoutine();
+    break;
+  // 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
 
   case STATE::RECOVERING:
     doRecoveringRoutine();

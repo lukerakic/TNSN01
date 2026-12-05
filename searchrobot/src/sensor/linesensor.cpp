@@ -182,6 +182,13 @@ bool linesensorCenterIsDark(){
   return sensorValues[2] > DARK_ABOVE || sensorValues[3] > DARK_ABOVE;
 }
 
+bool linesensorAnyIsDark(){
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+    if (sensorValues[i] > DARK_ABOVE) return true;
+  }
+  return false;
+}
+
 static bool lineSensorBufferRowIsFeatureStart(LineSensorBufferRow row){
   return 
     (row.centerIsDark() && (row.leftIsDark() || row.rightIsDark())) || //turn or junction or crossing starts

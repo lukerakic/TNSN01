@@ -11,7 +11,7 @@
 #define NAVIGATION_STRATEGY_CHOICE (NAVIGATION_STRATEGY::ROUTE)
 
 #define AXEL_LENGTH_MM 178.0f //placeholdervalue  
-#define SENSOR_TO_AXEL_LENGTH_MM 62.0f
+#define SENSOR_TO_AXEL_LENGTH_MM 68.0f
 #define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
 static_assert(ALIGNING_DISTANCE_MM > 0);
 #define DISTANCE_BETWEEN_CELL_CENTERS 300.0f
@@ -211,8 +211,7 @@ static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAc
     return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::CROSSING:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT ||
-           turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::LINE_END:
     return turnAction == TURN_ACTION::AROUND;
@@ -463,7 +462,7 @@ static void doTurningRoutine(){
   bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
 
-  /* if(DEBUG){
+  if(DEBUG){
     Serial.print(F("angle:"));
     Serial.print(currentAngleOffsetFromAnchorDirection);
     Serial.print(F("  hasPassedMinimumAngle: "));
@@ -472,7 +471,7 @@ static void doTurningRoutine(){
     Serial.print(hasPassedMaximumAngle);
     Serial.print(F("  isLineCentered"));
     Serial.println(isLineCentered);
-  } */
+  }
 
 
   if (hasPassedMaximumAngle){

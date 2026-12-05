@@ -50,6 +50,8 @@ void doLineSensorRoutine();
 
 LINE_FEATURE linesensorConsumeLineFeature();
 
+const __FlashStringHelper* lineFeatureToString(LINE_FEATURE feature);
+
 uint16_t linesensorGetPosition();
 
 float linesensorGetError();

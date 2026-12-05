@@ -39,25 +39,6 @@ void doMainRoutine(MODE inputState){
   case MODE::NAVIGATING:
   {
     STATE currentStateCopy = stateGetState();  
-
-    // Safety net: obstacle within ULTRASONIC_STOP_DISTANCE_MILLI_METER while turning,
-    // aligning etc. stops and pauses navigation until it is further away than
-    // ULTRASONIC_RELEASE_DISTANCE_MILLI_METER. While following, navigation approaches
-    // and grabs the object instead (see APPROACHING in navigation.cpp).
-    bool stateHandlesObject =
-      currentStateCopy == STATE::FOLLOWING ||
-      currentStateCopy == STATE::APPROACHING ||
-      currentStateCopy == STATE::GRABBING;
-    static bool stoppedForObstacle = false;
-    if (ultrasonicIsObstacleClose() && !stateHandlesObject){
-      if (!stoppedForObstacle) Serial.println(F("Obstacle close, stopping"));
-      stoppedForObstacle = true;
-      driveStop();
-      break;
-    }
-    if (stoppedForObstacle) Serial.println(F("Obstacle gone, continuing"));
-    stoppedForObstacle = false;
-
     doLineSensorRoutine();
     doNavigationRoutine(currentStateCopy);
     doDriveRoutine(currentStateCopy);

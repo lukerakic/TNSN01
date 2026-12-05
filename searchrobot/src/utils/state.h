@@ -8,6 +8,7 @@ enum class STATE{
     RECOVERING,
     APPROACHING,
     GRABBING,
+    EXITING,
     STOPPED,
     UNKNOWN,
 };

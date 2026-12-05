@@ -16,7 +16,7 @@
 
 // Position at startup. Same as the end of grab and lift.
 #define SERVO_CLAW_START_ANGLE_DEGREES 50
-#define SERVO_ARM_START_ANGLE_DEGREES 40
+#define SERVO_ARM_START_ANGLE_DEGREES 50
 
 // Time given to each step of grab and lift before the next one starts.
 // FS5106B: about 0.18 s per 60 degrees at 4.8 V, so the 130 degree arm move takes ~0.4 s.
@@ -35,7 +35,7 @@ void servosSetArmMicroSeconds(uint16_t microSeconds);
 uint16_t servosGetClawMicroSeconds();
 uint16_t servosGetArmMicroSeconds();
 
-// Grab and lift: claw 50, arm 170, claw 20, arm 40, claw 50.
+// Grab and lift: claw 50, arm 170, claw 20, arm 50, claw 50.
 // Start it once, then call doServosGrabAndLiftRoutine() every loop until done.
 void servosStartGrabAndLift();
 void doServosGrabAndLiftRoutine();

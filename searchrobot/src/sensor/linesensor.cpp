@@ -47,7 +47,8 @@ static float derivativeError = 0;
 
 static RingBuffer<LineSensorBufferRow,BUFFER_SIZE> buffer;
 
-static float lastAverageOdometryWhenPushedToBuffer = 0;
+static float lastRowAverageOdometry = 0;
+static float nextRowAverageOdometry = 0;
 static uint8_t consecutiveMatchingRows = 0;
 static uint8_t rowsSinceFeatureStart = 0;
 
@@ -70,7 +71,8 @@ void linesensorStart(){
   
   linesensorResetDetection();
 
-  lastAverageOdometryWhenPushedToBuffer = driveGetAverageOdemetry();
+  lastRowAverageOdometry = driveGetAverageOdemetry();
+  nextRowAverageOdometry = lastRowAverageOdometry + LINESENSOR_DISTANCE_BETWEEN_SCANS_MM;
   lastError = linesensorGetError();
   derivativeError = 0;
 }
@@ -330,13 +332,20 @@ void doLineSensorRoutine() {
   linesensorUpdatePosition();
 
   float currentAverageOdometry = driveGetAverageOdemetry();
-  float deltaOdometry = currentAverageOdometry - lastAverageOdometryWhenPushedToBuffer;
 
-  if (deltaOdometry >= LINESENSOR_DISTANCE_BETWEEN_SCANS_MM){
-    linesensorUpdateDerivateError(deltaOdometry);
+  if (currentAverageOdometry >= nextRowAverageOdometry){
+    float rowLag = currentAverageOdometry - nextRowAverageOdometry;
+    float rowSpacing = currentAverageOdometry - lastRowAverageOdometry;
+    linesensorUpdateDerivateError(rowSpacing);
+    lastRowAverageOdometry = currentAverageOdometry;
+
+    if (rowLag >= LINESENSOR_DISTANCE_BETWEEN_SCANS_MM){
+      nextRowAverageOdometry = currentAverageOdometry + LINESENSOR_DISTANCE_BETWEEN_SCANS_MM;
+    } else {
+      nextRowAverageOdometry += LINESENSOR_DISTANCE_BETWEEN_SCANS_MM;
+    }
 
     if(detectorPhase != DETECTOR_PHASE::OFF){
-      lastAverageOdometryWhenPushedToBuffer = currentAverageOdometry;
       LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
       buffer.push(row);
     }

@@ -22,7 +22,7 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 
 #define FOLLOWING_SPEED_MM_PER_SECOND 200.0f
 #define EXAMING_SPEED_MM_PER_SECOND 50.0f
-#define TURNING_SPEED_MM_PER_SECOND 150.0f
+#define TURNING_SPEED_MM_PER_SECOND 100.0f
 #define ALIGNING_SPEED_MM_PER_SECOND 50.0f
 
 //LOCALIZATION:
@@ -473,18 +473,6 @@ static void doTurningRoutine(){
   bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
 
-  if(DEBUG){
-    Serial.print(F("angle:"));
-    Serial.print(currentAngleOffsetFromAnchorDirection);
-    Serial.print(F("  hasPassedMinimumAngle: "));
-    Serial.print(hasPassedMinimumAngle);
-    Serial.print(F("  hasPassedMaximumAngle: "));
-    Serial.print(hasPassedMaximumAngle);
-    Serial.print(F("  isLineCentered"));
-    Serial.println(isLineCentered);
-  }
-
-
   if (hasPassedMaximumAngle){
     stopReason = F("turn passed max angle without finding line");
     navigationTransitionToState(STATE::STOPPED);
@@ -514,7 +502,7 @@ static void doBlindTraversalRoutine() {
 
   // Case 1: Need to turn inside the blind cell -> drive to cell center (~182 mm past LINE_END capture), then turn
   if (plannedTurnAction != TURN_ACTION::STRAIGHT) {
-    float distanceToBlindCenter = (DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) + SENSOR_TO_AXEL_LENGTH_MM - 30.0f;
+    float distanceToBlindCenter = (DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) + SENSOR_TO_AXEL_LENGTH_MM;
     if (traveled >= distanceToBlindCenter) {
       isBlindTurn = true;
       navigationTransitionToState(STATE::TURNING);

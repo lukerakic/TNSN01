@@ -160,22 +160,22 @@ static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAc
   switch (feature)
   {
   case LINE_FEATURE::LEFT_TURN:
-    return turnAction == TURN_ACTION::LEFT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::RIGHT_TURN:
-    return turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::LEFT_T:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::RIGHT_T:
-    return turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::STRAIGHT_T:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::CROSSING:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::LINE_END:
     return turnAction == TURN_ACTION::AROUND;
@@ -382,7 +382,7 @@ static void doTurningRoutine(){
     Serial.print(hasPassedMaximumAngle);
     Serial.print(F("  isLineCentered"));
     Serial.println(isLineCentered);
-  } */
+  }
 
 
   if (hasPassedMaximumAngle){

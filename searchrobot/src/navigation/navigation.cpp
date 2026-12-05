@@ -10,8 +10,8 @@
 
 #define NAVIGATION_STRATEGY_CHOICE (NAVIGATION_STRATEGY::ROUTE)
 
-#define AXEL_LENGTH_MM 152.0f //placeholdervalue  
-#define SENSOR_TO_AXEL_LENGTH_MM 133.0f
+#define AXEL_LENGTH_MM 178.0f //placeholdervalue  
+#define SENSOR_TO_AXEL_LENGTH_MM 62.0f
 #define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
 static_assert(ALIGNING_DISTANCE_MM > 0);
 #define DISTANCE_BETWEEN_CELL_CENTERS 300.0f
@@ -189,7 +189,7 @@ static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAc
 }
 
 static void planActionsFromFeatureWithStrategyRoute(LINE_FEATURE feature){
-  //TEMP:
+  /* //TEMP:
   static const TURN_ACTION ROUTE_FOR_STRATEGY_ROUTE[] = {
     TURN_ACTION::STRAIGHT,
     TURN_ACTION::RIGHT,
@@ -204,7 +204,7 @@ static void planActionsFromFeatureWithStrategyRoute(LINE_FEATURE feature){
     TURN_ACTION::LEFT,
     TURN_ACTION::LEFT
   };
-  const uint16_t ROUTE_FOR_STRATEGY_ROUTE_LEN = sizeof(ROUTE_FOR_STRATEGY_ROUTE) / sizeof(ROUTE_FOR_STRATEGY_ROUTE[0]);
+  const uint16_t ROUTE_FOR_STRATEGY_ROUTE_LEN = sizeof(ROUTE_FOR_STRATEGY_ROUTE) / sizeof(ROUTE_FOR_STRATEGY_ROUTE[0]); */
 
   if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN){
     stopReason = F("end of route");

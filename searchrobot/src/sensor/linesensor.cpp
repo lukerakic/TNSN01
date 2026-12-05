@@ -32,7 +32,7 @@ static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {964, 876, 905, 952, 932, 
 #elif TERRAIN == 2
 // Terrain 2: lab black tape
 static const uint16_t CALIBRATION_MIN[SENSOR_COUNT] = {451, 401, 334, 397, 338, 475};
-static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {945, 918, 908, 921, 889, 946};
+static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {1023, 1023, 1023, 1023, 1023, 1023};
 #define TERRAIN_NAME "2 (lab)"
 #else
 #error "TERRAIN must be 1 or 2"

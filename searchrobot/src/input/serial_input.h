@@ -5,6 +5,7 @@
 //
 //   drive     -> start navigating, same as the drive switch (both switches must be off)
 //   stop      -> stop navigating that was started with 'drive'
+//   exit <row> <col> <N|E|S|W> -> shortest-path exit from a 0-based coordinate and heading (while navigating)
 //
 // Servo test commands, only in MODE::IDLE (not driving or calibrating):
 //

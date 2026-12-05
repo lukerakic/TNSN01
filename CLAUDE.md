@@ -27,7 +27,7 @@ A student team's autonomous search-and-rescue robot for a 7x7 line maze. Arduino
 - Encoders: channel A only, RISING, `INPUT_PULLUP`; left pin 3, right pin 7. Direction comes from the commanded direction. 960 counts per rev, wheel 65 mm (≈ 0.21 mm per tick).
 - Line sensor: Pololu QTR-8A, 6 of 8 sensors on A5..A0. `sensorValues[0]` = A5 = rightmost. `readLineBlack` gives 0..5000, center 2500.
 - Ultrasonic SRF05: TRIG 4, ECHO 2. Servos (FS5106B): claw 10, arm 9.
-- Input: three-position lever, pin 8 = navigate, pin 12 = calibrate, middle = idle (polled). Serial commands too (`serial_input.h`): `drive` / `stop`, servo angles in IDLE.
+- Input: three-position lever, pin 8 = navigate, pin 12 = calibrate, middle = idle (polled). Serial commands too (`serial_input.h`): `drive` / `stop`, `exit <row> <col> <N|E|S|W>` while navigating, servo angles in IDLE.
 - Measured: feedforward deadband 12 PWM, slope 0.655 PWM per mm/s (linear 40-160 PWM); v_max ≈ 390 mm/s at 255. Left wheel needs ~25 PWM to start, right ~15.
 - Known issues (TODO 6): encoder noise at high motor current (stopgap: 150 µs glitch filter in the ISRs; odometry trusted up to ~160 PWM), and the line sensor reads darker under motor load (thresholds raised to 850/750).
 - Geometry (`navigation.cpp`): axle length `AXEL_LENGTH_MM` 178 mm, sensor-to-axle `SENSOR_TO_AXEL_LENGTH_MM` 62 mm, so the aligning distance is ≈ 40 mm.
@@ -53,7 +53,7 @@ How they fit together:
 - All continuous updates of every module are called from the main loop, never from another module.
 - All orchestration lives in `navigation`. It pulls values from other modules (line feature, odometry, distance) and sets their targets or starts their actions (target speeds, arm/disarm detector, start grab), but doesn't run their updates.
 - Navigation is the only writer of STATE, through `navigationTransitionToState()`, which saves the entry time and runs the entry action.
-- Two levels: MODE (IDLE / CALIBRATING / NAVIGATING, from the lever or serial) and STATE (FOLLOWING, EXAMING, ALIGNING, TURNING, RECOVERING, GRABBING, STOPPED, UNKNOWN). Entering NAVIGATING calls `navigationStart()` (a new run from the start cell).
+- Two levels: MODE (IDLE / CALIBRATING / NAVIGATING, from the lever or serial) and STATE (FOLLOWING, EXAMING, ALIGNING, TURNING, RECOVERING, GRABBING, STOPPED, UNKNOWN). Entering NAVIGATING calls `navigationStart()` (a new run from the start cell). Exit mode selects the shortest exit route from the current cell, then uses the normal movement states.
 - Loop in NAVIGATING: read STATE once -> linesensor -> navigation -> drive; then throttled telemetry. Each module keeps its own timing.
 - Units: mm, mm/s, degrees as float; ticks as `volatile long` copied with interrupts off; PWM as signed int16 clamped to ±255.
 
@@ -70,7 +70,7 @@ How they fit together:
 
 ### Navigation
 - FOLLOWING: ratio steering, inner wheel = speed·(1 − |u|). EXAMING: straight at fixed speed until CAPTURED, then plan. ALIGNING (LEFT/RIGHT only): drive sensor-to-axle minus capture distance so the axle is over the junction. TURNING: pivot; angle from (dR − dL) / axle; ends past target − 30° with the line centered under the center sensors, stops past target + 45°. GRABBING: servo grab-and-lift, then STOPPED. RECOVERING: stopgap -> STOPPED.
-- Strategy by `NAVIGATION_STRATEGY_CHOICE`: MAP (cells = round(distance / 300) along the exploration route), RANDOM (random allowed exit), ROUTE (one `TURN_ACTION` per accepted capture; currently a temporary lab route inside the function). All check the feature with `lineFeatureAllowsTurnAction`; a conflict sets a stop reason and goes to STOPPED.
+- Strategy by `NAVIGATION_STRATEGY_CHOICE`: MAP (cells = round(distance / 300) along the exploration route), RANDOM (random allowed exit), ROUTE (one `TURN_ACTION` per accepted capture; currently a temporary lab route inside the function). EXITING follows each cell's precomputed shortest-next-direction to the exit. All check the feature with `lineFeatureAllowsTurnAction`; a conflict sets a stop reason and goes to STOPPED.
 - Speeds are per-state defines in mm/s (FOLLOWING 200, EXAMING 50, ALIGNING 50, TURNING 100).
 
 ## Code conventions

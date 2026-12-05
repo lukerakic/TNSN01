@@ -29,6 +29,8 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
 static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 static uint8_t routeIndex = 0;
+static bool isExiting = false;
+static bool isFirstExitFeature = false;
 
 static float averageOdmetryAtLastCapture = 0.0f;
 
@@ -45,6 +47,11 @@ static unsigned long stateEntryTimeInMilliSeconds = 0;
 static const __FlashStringHelper* stopReason = nullptr;
 static LINE_FEATURE lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
 
+static void navigationSetExitMode(bool enabled){
+  isExiting = enabled;
+  isFirstExitFeature = enabled;
+}
+
 static void navigationTransitionToState(STATE state){
   stateSetState(state);
   stateEntryTimeInMilliSeconds = millis();
@@ -54,7 +61,7 @@ static void navigationTransitionToState(STATE state){
     case STATE::FOLLOWING:
       linesensorArmDetector();
       break;
-    
+
     case STATE::EXAMING:
       break;
     
@@ -93,6 +100,8 @@ static void navigationTransitionToState(STATE state){
       }
       Serial.print(F(" LAST_LINE_FEATURE: "));
       Serial.print((int) lastCapturedLineFeature);
+      Serial.print(F(" EXITING: "));
+      Serial.print(isExiting ? F("yes") : F("no"));
       Serial.print(F(" PLANNED_TURN_ACTION: "));
       Serial.println((int) plannedTurnAction);
       break;
@@ -102,12 +111,15 @@ static void navigationTransitionToState(STATE state){
     default:
     break;
   }
+
+  if (state == STATE::STOPPED) navigationSetExitMode(false);
 }
 
 void navigationStart() {
   currentCoordinate = START_CELL_COORDINATE;
   currentHeading = DIRECTIONS::WEST;
   routeIndex = 0;
+  navigationSetExitMode(false);
   averageOdmetryAtLastCapture = driveGetAverageOdemetry();
 
   currentAngleOffsetFromAnchorDirection = 0.0f;
@@ -122,6 +134,30 @@ void navigationStart() {
   linesensorStart();
 
   navigationTransitionToState(STATE::FOLLOWING);
+}
+
+bool navigationStartExiting(uint8_t row, uint8_t col, DIRECTIONS heading) {
+  if (row >= MAZE_ROWS || col >= MAZE_COLS) return false;
+  switch (heading) {
+    case DIRECTIONS::NORTH:
+    case DIRECTIONS::EAST:
+    case DIRECTIONS::SOUTH:
+    case DIRECTIONS::WEST:
+      break;
+    default:
+      return false;
+  }
+  Coordinate startCoordinate = {row, col};
+  if (neighborIndex(startCoordinate, heading) == CELL_WALL) return false;
+
+  currentCoordinate.row = row;
+  currentCoordinate.col = col;
+  currentHeading = heading;
+  averageOdmetryAtLastCapture = driveGetAverageOdemetry();
+  stopReason = nullptr;
+  navigationSetExitMode(true);
+  navigationTransitionToState(STATE::FOLLOWING);
+  return true;
 }
  
 static void doFollowingRoutine() {
@@ -160,22 +196,23 @@ static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAc
   switch (feature)
   {
   case LINE_FEATURE::LEFT_TURN:
-    return turnAction == TURN_ACTION::LEFT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::RIGHT_TURN:
-    return turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::LEFT_T:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::RIGHT_T:
-    return turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::STRAIGHT_T:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::CROSSING:
-    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT || turnAction == TURN_ACTION::RIGHT;
+    return turnAction == TURN_ACTION::LEFT || turnAction == TURN_ACTION::STRAIGHT ||
+           turnAction == TURN_ACTION::RIGHT || turnAction == TURN_ACTION::AROUND;
 
   case LINE_FEATURE::LINE_END:
     return turnAction == TURN_ACTION::AROUND;
@@ -292,8 +329,45 @@ static void planActionsFromFeatureWithStrategyMap(LINE_FEATURE feature){
   plannedTurnAction = desiredTurnFromExplorationRoute;
 }
 
+static bool updateCurrentCoordinateFromTravel(){
+  int cellsMoved = round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
+  if (cellsMoved < 0 || (cellsMoved == 0 && !isFirstExitFeature)) {
+    stopReason = F("no cell movement detected");
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return false;
+  }
+
+  for (int i = 0; i < cellsMoved; i++) {
+    if ((currentHeading == DIRECTIONS::NORTH && currentCoordinate.row == 0) ||
+        (currentHeading == DIRECTIONS::EAST && currentCoordinate.col >= MAZE_COLS - 1) ||
+        (currentHeading == DIRECTIONS::SOUTH && currentCoordinate.row >= MAZE_ROWS - 1) ||
+        (currentHeading == DIRECTIONS::WEST && currentCoordinate.col == 0) ||
+        neighborIndex(currentCoordinate, currentHeading) < 0) {
+      stopReason = F("coordinate tracking reached maze boundary or wall");
+      plannedTurnAction = TURN_ACTION::UNKNOWN;
+      return false;
+    }
+    currentCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
+  }
+  return true;
+}
+
+static void planActionsFromFeatureForExit(LINE_FEATURE feature){
+  DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();
+  TURN_ACTION desiredTurn = relativeTurn(currentHeading, desiredDirection);
+  if (neighborIndex(currentCoordinate, desiredDirection) == CELL_WALL ||
+      !lineFeatureAllowsTurnAction(feature, desiredTurn)) {
+    stopReason = F("shortest exit path is not available at feature");
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return;
+  }
+  plannedTurnAction = desiredTurn;
+}
+
 void planActionsFromFeature(LINE_FEATURE feature){
-  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
+  if (isExiting) {
+    planActionsFromFeatureForExit(feature);
+  } else if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
     planActionsFromFeatureWithStrategyMap(feature);
   } else if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::RANDOM){
     planActionsFromFeatureWithStrategyRandom(feature);
@@ -320,6 +394,22 @@ static void doExamingRoutine(){
       navigationTransitionToState(STATE::FOLLOWING);
       return;
     }
+
+    if (isExiting && capturedLineFeature == LINE_FEATURE::LINE_END &&
+        currentCoordinate.row == EXIT_CELL_COORDINATE.row &&
+        currentCoordinate.col == EXIT_CELL_COORDINATE.col &&
+        currentHeading == EXIT_DIRECTION) {
+      stopReason = F("exit reached");
+      navigationTransitionToState(STATE::STOPPED);
+      return;
+    }
+
+    if ((isExiting || NAVIGATION_STRATEGY_CHOICE != NAVIGATION_STRATEGY::MAP) &&
+        !updateCurrentCoordinateFromTravel()) {
+      navigationTransitionToState(STATE::STOPPED);
+      return;
+    }
+    if (isExiting) isFirstExitFeature = false;
 
     planActionsFromFeature(capturedLineFeature);
     averageOdmetryAtLastCapture = driveGetAverageOdemetry();

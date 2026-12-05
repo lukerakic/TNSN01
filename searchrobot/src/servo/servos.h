@@ -16,7 +16,7 @@
 
 // Position at startup. Same as the end of grab and lift.
 #define SERVO_CLAW_START_ANGLE_DEGREES 50
-#define SERVO_ARM_START_ANGLE_DEGREES 40
+#define SERVO_ARM_START_ANGLE_DEGREES 90
 
 // Time given to each step of grab and lift before the next one starts.
 // FS5106B: about 0.18 s per 60 degrees at 4.8 V, so the 130 degree arm move takes ~0.4 s.

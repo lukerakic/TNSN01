@@ -308,7 +308,9 @@ static void doRecordingRoutine(){
   }
   capturedLineFeature = linesensorClassify();
   detectorPhase = DETECTOR_PHASE::CAPTURED;
-  if (DEBUG) printRingBufferRows();
+  #if DEBUG
+  //if (DEBUG) printRingBufferRows();
+  #endif
 }
 
 static void doLineSensorSubRoutine(){
@@ -348,6 +350,7 @@ void doLineSensorRoutine() {
     if(detectorPhase != DETECTOR_PHASE::OFF){
       LineSensorBufferRow row = LineSensorBufferRow::fromSensorValues(sensorValues, buffer.getNewest());
       buffer.push(row);
+      debugReportRowLag(rowLag);
     }
 
     doLineSensorSubRoutine();

@@ -27,3 +27,5 @@ void debugSerialPrintLn(const T &value){
 void debugPrintTelemetry();
 
 void debugReportLoopDuration(unsigned long loopDurationInMicroSeconds);
+
+void debugReportRowLag(float rowLagInMilliMeters);

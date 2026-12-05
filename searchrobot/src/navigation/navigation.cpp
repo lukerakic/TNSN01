@@ -29,7 +29,7 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 // APPROACHING: stop as soon as an object is seen, let the robot come to rest, then grab.
 // The robot rolls on after stopping, so it ends up closer than this. Raise the start
 // distance if the cylinder ends up too far back in the claw, lower it if not far enough.
-#define APPROACHING_START_DISTANCE_MM 110.0f    // FOLLOWING -> APPROACHING (averaged ultrasonic distance)
+#define APPROACHING_START_DISTANCE_MM 120.0f    // FOLLOWING -> APPROACHING (averaged ultrasonic distance)
 #define APPROACHING_LOST_DISTANCE_MM 150.0f     // APPROACHING -> FOLLOWING, object went away
 #define APPROACHING_STILL_MILLI_SECONDS 150     // no encoder movement this long = robot has stopped
 #define APPROACHING_MAX_WAIT_MILLI_SECONDS 1500 // grab anyway if it hasn't come to rest by then
@@ -50,6 +50,14 @@ static float averageOdmetryAtLastCapture = 0.0f;
 static float currentAngleOffsetFromAnchorDirection = 0.0f;
 static Odometry lastOdometryForAngleCalculation = {0.0, 0.0};
 static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
+
+// TURNING diagnostics:
+#define TURNING_DEBUG_PRINT_INTERVAL_MILLI_SECONDS 250 // turn status line, only with DEBUG
+#define TURNING_STALL_WARNING_MILLI_SECONDS 1000       // no wheel movement this long while turning -> warning
+static Odometry turningStartOdometry = {0.0, 0.0};
+static unsigned long turningLastMovementTimeInMilliSeconds = 0;
+static unsigned long turningLastDebugPrintTimeInMilliSeconds = 0;
+static bool turningStallReported = false;
 
 // ALIGNING:
 static float targetOdometryWhereAligned = 0.0f;
@@ -86,6 +94,18 @@ static void navigationTransitionToState(STATE state)
     linesensorDisarmDetector();
     currentAngleOffsetFromAnchorDirection = 0.0f;
     lastOdometryForAngleCalculation = driveGetOdometry();
+    turningStartOdometry = lastOdometryForAngleCalculation;
+    turningLastMovementTimeInMilliSeconds = millis();
+    turningLastDebugPrintTimeInMilliSeconds = 0;
+    turningStallReported = false;
+    Serial.print(F("TURNING start: action:"));
+    Serial.print((int)plannedTurnAction);
+    Serial.print(F(",targetDeg:"));
+    Serial.print(turnActionToAngle(plannedTurnAction));
+    Serial.print(F(",heading:"));
+    Serial.print((int)currentHeading);
+    Serial.print(F(",lastFeature:"));
+    Serial.println(lineFeatureToString(lastCapturedLineFeature));
     break;
 
   case STATE::APPROACHING:
@@ -100,6 +120,7 @@ static void navigationTransitionToState(STATE state)
 
   case STATE::GRABBING:
     linesensorDisarmDetector();
+    ultrasonicSetEnabled(false); // the arm goes down in front of the sensor while grabbing
     servosStartGrabAndLift();
     break;
 
@@ -159,6 +180,7 @@ void navigationStart()
   stopReason = nullptr;
   lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
   cylindersPickedUp = 0;
+  ultrasonicSetEnabled(true); // in case the last run was stopped in the middle of a grab
 
   linesensorStart();
 
@@ -455,6 +477,8 @@ static void doTurningRoutine()
   float leftWheelDiffrence = currentOdometry.leftMotorDistanceMilliMeter - lastOdometryForAngleCalculation.leftMotorDistanceMilliMeter;
   float rightWheelDiffrence = currentOdometry.rightMotorDistanceMilliMeter - lastOdometryForAngleCalculation.rightMotorDistanceMilliMeter;
   lastOdometryForAngleCalculation = currentOdometry;
+  if (leftWheelDiffrence != 0 || rightWheelDiffrence != 0)
+    turningLastMovementTimeInMilliSeconds = millis();
 
   float angleDiffrence = (rightWheelDiffrence - leftWheelDiffrence) * 180 / (PI * AXEL_LENGTH_MM);
 
@@ -467,6 +491,42 @@ static void doTurningRoutine()
   bool hasPassedMinimumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES;
   bool hasPassedMaximumAngle = turnedAngleInTurnDirection >= targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES;
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
+
+  unsigned long now = millis();
+  if (DEBUG && now - turningLastDebugPrintTimeInMilliSeconds >= TURNING_DEBUG_PRINT_INTERVAL_MILLI_SECONDS)
+  {
+    turningLastDebugPrintTimeInMilliSeconds = now;
+    Serial.print(F("turn ms:"));
+    Serial.print(now - stateEntryTimeInMilliSeconds);
+    Serial.print(F(",angle:"));
+    Serial.print(currentAngleOffsetFromAnchorDirection);
+    Serial.print(F(",need:"));
+    Serial.print(targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES);
+    Serial.print(F(".."));
+    Serial.print(targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES);
+    Serial.print(F(",minOk:"));
+    Serial.print(hasPassedMinimumAngle);
+    Serial.print(F(",centerDark:"));
+    Serial.print(linesensorCenterIsDark());
+    Serial.print(F(",err:"));
+    Serial.print(linesensorGetError(), 2);
+    Serial.print(F(",centered:"));
+    Serial.print(isLineCentered);
+    Serial.print(F(",dL:"));
+    Serial.print(currentOdometry.leftMotorDistanceMilliMeter - turningStartOdometry.leftMotorDistanceMilliMeter);
+    Serial.print(F(",dR:"));
+    Serial.print(currentOdometry.rightMotorDistanceMilliMeter - turningStartOdometry.rightMotorDistanceMilliMeter);
+    Serial.print(F(",stillMs:"));
+    Serial.println(now - turningLastMovementTimeInMilliSeconds);
+  }
+
+  if (!turningStallReported && now - turningLastMovementTimeInMilliSeconds >= TURNING_STALL_WARNING_MILLI_SECONDS)
+  {
+    turningStallReported = true;
+    Serial.print(F("TURNING STALL: wheels have not moved for "));
+    Serial.print(TURNING_STALL_WARNING_MILLI_SECONDS);
+    Serial.println(F(" ms while commanded to turn (check pwm in telemetry)"));
+  }
 
   // if(DEBUG){
   //   Serial.print(F("angle:"));
@@ -548,6 +608,7 @@ static void doGrabbingRoutine()
 
   // only counted once the whole grab and lift sequence has finished
   cylindersPickedUp++;
+  ultrasonicSetEnabled(true); // arm is back up on top, look for objects again from scratch
   Serial.print(F("Cylinder picked up: "));
   Serial.print(cylindersPickedUp);
   Serial.print(F(" of "));

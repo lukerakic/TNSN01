@@ -29,6 +29,7 @@ static uint8_t recentNextIndex = 0;
 
 static float averageMilliMeter = ULTRASONIC_MAX_DISTANCE_MILLI_METER;
 static uint8_t consecutiveMisses = 0;
+static bool ultrasonicEnabled = true;
 
 // Runs on every edge of ECHO, so twice per measurement:
 // the rising edge starts the timer, the falling edge stops it.
@@ -109,7 +110,21 @@ static void ultrasonicCheckResult(){
   }
 }
 
+void ultrasonicSetEnabled(bool enabled){
+  // Both ways start from scratch: old readings are thrown away and the object
+  // counts as not in range. Used to ignore the arm, which goes down in front
+  // of the sensor while grabbing.
+  ultrasonicEnabled = enabled;
+  waitingForEcho = false;
+  recentCount = 0;
+  recentNextIndex = 0;
+  consecutiveMisses = 0;
+  averageMilliMeter = ULTRASONIC_MAX_DISTANCE_MILLI_METER;
+}
+
 void doUltrasonicRoutine(){
+  if (!ultrasonicEnabled) return;
+
   ultrasonicCheckResult();
 
   unsigned long now = millis();

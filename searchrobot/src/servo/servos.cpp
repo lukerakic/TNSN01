@@ -14,8 +14,7 @@ struct ServoStep
 };
 
 static const ServoStep GRAB_AND_LIFT_STEPS[] = {
-    {SERVO_ID::CLAW, 50},
-    {SERVO_ID::ARM, 175},
+    {SERVO_ID::ARM, 175}, // claw already rests at SERVO_CLAW_START_ANGLE_DEGREES (50)
     {SERVO_ID::CLAW, 10},
     {SERVO_ID::ARM, 50},
     {SERVO_ID::CLAW, 50},
@@ -91,7 +90,13 @@ void doServosGrabAndLiftRoutine()
 {
   if (grabAndLiftNextStep >= GRAB_AND_LIFT_DONE)
     return;
-  if (millis() - grabAndLiftLastStepTimeInMilliSeconds < SERVO_GRAB_AND_LIFT_STEP_MILLI_SECONDS)
+
+  // wait for the servo that moved in the previous step
+  const ServoStep &previousStep = GRAB_AND_LIFT_STEPS[grabAndLiftNextStep - 1];
+  unsigned long stepMilliSeconds = (previousStep.servo == SERVO_ID::CLAW)
+                                       ? SERVO_GRAB_AND_LIFT_CLAW_STEP_MILLI_SECONDS
+                                       : SERVO_GRAB_AND_LIFT_ARM_STEP_MILLI_SECONDS;
+  if (millis() - grabAndLiftLastStepTimeInMilliSeconds < stepMilliSeconds)
     return;
 
   grabAndLiftLastStepTimeInMilliSeconds = millis();

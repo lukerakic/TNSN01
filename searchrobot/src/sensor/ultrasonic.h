@@ -18,7 +18,8 @@
 #define ULTRASONIC_MISSES_FOR_NO_OBJECT 3
 
 // The distance used everywhere is the average of the last this many valid measurements.
-#define ULTRASONIC_AVERAGE_COUNT 3
+// 1 = no averaging, every new measurement is used directly (fastest reaction, more noise).
+#define ULTRASONIC_AVERAGE_COUNT 1
 
 void ultrasonicInit();
 
@@ -26,6 +27,11 @@ void ultrasonicInit();
 // ULTRASONIC_MEASURE_INTERVAL_MILLI_SECONDS and picks up the result
 // once the echo interrupt has timed it.
 void doUltrasonicRoutine();
+
+// false: stop measuring, the object counts as not in range.
+// true: start measuring again from scratch. Both throw away old readings.
+// Navigation turns it off while grabbing, so the arm isn't seen as an object.
+void ultrasonicSetEnabled(bool enabled);
 
 // Average of the last ULTRASONIC_AVERAGE_COUNT valid measurements.
 // Returns ULTRASONIC_MAX_DISTANCE_MILLI_METER when there is no object in front.

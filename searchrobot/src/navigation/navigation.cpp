@@ -328,8 +328,17 @@ static void planActionsFromFeatureWithStrategyMap(LINE_FEATURE feature){
   plannedTurnAction = desiredTurnFromExplorationRoute;
 }
 
-static bool updateCurrentCoordinateFromTravel(){
-  int cellsMoved = round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
+static bool exitPathMatchesFeature(LINE_FEATURE feature){
+  DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();
+  TURN_ACTION desiredTurn = relativeTurn(currentHeading, desiredDirection);
+  return neighborIndex(currentCoordinate, desiredDirection) != CELL_WALL &&
+         lineFeatureAllowsTurnAction(feature, desiredTurn);
+}
+
+static bool updateCurrentCoordinateFromTravel(LINE_FEATURE feature){
+  float distanceTravelled = driveGetAverageOdemetry() - averageOdmetryAtLastCapture;
+  int cellsMoved = round(distanceTravelled / DISTANCE_BETWEEN_CELL_CENTERS);
+  Coordinate startCoordinate = currentCoordinate;
   if (cellsMoved < 0 || (cellsMoved == 0 && !isFirstExitFeature)) {
     stopReason = F("no cell movement detected");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
@@ -342,6 +351,30 @@ static bool updateCurrentCoordinateFromTravel(){
         (currentHeading == DIRECTIONS::SOUTH && currentCoordinate.row >= MAZE_ROWS - 1) ||
         (currentHeading == DIRECTIONS::WEST && currentCoordinate.col == 0) ||
         neighborIndex(currentCoordinate, currentHeading) < 0) {
+      if (isExiting && cellsMoved - i == 1 && exitPathMatchesFeature(feature)) {
+        Serial.print(F("COORD_TRACK_CORRECTED: from row="));
+        Serial.print(startCoordinate.row);
+        Serial.print(F(" col="));
+        Serial.print(startCoordinate.col);
+        Serial.print(F(" distance="));
+        Serial.print(distanceTravelled);
+        Serial.print(F(" mm cells="));
+        Serial.print(cellsMoved);
+        Serial.print(F(" using feature at row="));
+        Serial.print(currentCoordinate.row);
+        Serial.print(F(" col="));
+        Serial.println(currentCoordinate.col);
+        return true;
+      }
+
+      Serial.print(F("COORD_TRACK: from row="));
+      Serial.print(startCoordinate.row);
+      Serial.print(F(" col="));
+      Serial.print(startCoordinate.col);
+      Serial.print(F(" distance="));
+      Serial.print(distanceTravelled);
+      Serial.print(F(" mm cells="));
+      Serial.println(cellsMoved);
       stopReason = F("coordinate tracking reached maze boundary or wall");
       plannedTurnAction = TURN_ACTION::UNKNOWN;
       return false;
@@ -352,15 +385,12 @@ static bool updateCurrentCoordinateFromTravel(){
 }
 
 static void planActionsFromFeatureForExit(LINE_FEATURE feature){
-  DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();
-  TURN_ACTION desiredTurn = relativeTurn(currentHeading, desiredDirection);
-  if (neighborIndex(currentCoordinate, desiredDirection) == CELL_WALL ||
-      !lineFeatureAllowsTurnAction(feature, desiredTurn)) {
+  if (!exitPathMatchesFeature(feature)) {
     stopReason = F("shortest exit path is not available at feature");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return;
   }
-  plannedTurnAction = desiredTurn;
+  plannedTurnAction = relativeTurn(currentHeading, cellAt(currentCoordinate).nextDirToExit());
 }
 
 void planActionsFromFeature(LINE_FEATURE feature){
@@ -404,7 +434,7 @@ static void doExamingRoutine(){
     }
 
     if ((isExiting || NAVIGATION_STRATEGY_CHOICE != NAVIGATION_STRATEGY::MAP) &&
-        !updateCurrentCoordinateFromTravel()) {
+        !updateCurrentCoordinateFromTravel(capturedLineFeature)) {
       navigationTransitionToState(STATE::STOPPED);
       return;
     }

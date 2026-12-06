@@ -25,7 +25,7 @@ Findings from the review on 2026-11-28, updated 2026-12-05 after the hardware te
 - [x] 2d. Transition mechanism with entry actions (save odometry/time, reset angle, arm detector)
 - [ ] 2e. Refuse NAVIGATING until the line sensor has been calibrated since power-on (otherwise raw values are used silently)
 - [ ] 2f. Telemetry: a profile per test step (drive / line / navigation) chosen by a define; add mode, PWM, integral, ticks, D, control signal, detector phase, loop duration; plotter-friendly `label:value` format; labels in `F()`; getters in the modules. Navigation fields: 2g
-- [ ] 2g. Navigation telemetry: fill `debugPrintNavigationTelemetry` with cell, heading, route index, planned and next turn action. Read-only getters in `navigation.h`; the next action is computed in navigation per strategy (ROUTE: route entry, MAP: `relativeTurn` to the route direction, RANDOM / end of route: UNKNOWN). Enum names via `turnActionToString` / `directionToString`, inline in `cell.h`, `F()` strings. The stop report uses the same getter and names (replaces 5g)
+- [ ] 2g. Navigation telemetry: fill `debugPrintNavigationTelemetry` with cell, heading, route index, planned and next turn action. Read-only getters in `navigation.h`; the next action is computed in navigation per strategy (ROUTE: route entry, MAP: `relativeTurn` to the route direction, RANDOM / end of route: UNKNOWN). Enum names: `turnActionToString` / `directionToString` exist in `cell.h`. The stop report uses the same getter (replaces 5g)
 
 ## 3. Linesensor detector lifecycle
 - [x] 3a. Buffer cleared on navigation state change; pre-trigger evidence lost (`linesensor.cpp:216-219`); restart into same state doesn't reset; reset sets odometry reference to 0 instead of current

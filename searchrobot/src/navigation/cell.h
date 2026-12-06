@@ -11,16 +11,6 @@ enum class DIRECTIONS : uint8_t{
     WEST,
 };
 
-inline const __FlashStringHelper* directionToString(DIRECTIONS direction){
-  switch (direction) {
-    case DIRECTIONS::NORTH: return F("NORTH");
-    case DIRECTIONS::EAST:  return F("EAST");
-    case DIRECTIONS::SOUTH: return F("SOUTH");
-    case DIRECTIONS::WEST:  return F("WEST");
-  }
-  return F("UNKNOWN");
-}
-
 struct Coordinate{
     uint8_t row;
     uint8_t col;
@@ -57,6 +47,29 @@ inline float turnActionToAngle(TURN_ACTION turnAction){
     
     default:
         return 0;
+    }
+}
+
+inline const __FlashStringHelper* turnActionToString(TURN_ACTION turnAction){
+    switch (turnAction)
+    {
+    case TURN_ACTION::STRAIGHT: return F("STRAIGHT");
+    case TURN_ACTION::LEFT:     return F("LEFT");
+    case TURN_ACTION::RIGHT:    return F("RIGHT");
+    case TURN_ACTION::AROUND:   return F("AROUND");
+    case TURN_ACTION::UNKNOWN:  return F("UNKNOWN");
+    default:                    return F("?");
+    }
+}
+
+inline const __FlashStringHelper* directionToString(DIRECTIONS direction){
+    switch (direction)
+    {
+    case DIRECTIONS::NORTH: return F("NORTH");
+    case DIRECTIONS::EAST:  return F("EAST");
+    case DIRECTIONS::SOUTH: return F("SOUTH");
+    case DIRECTIONS::WEST:  return F("WEST");
+    default:                return F("?");
     }
 }
 

@@ -86,15 +86,14 @@ static bool linesensorEnsureCalibrationAllocated(){
 
 void linesensorLoadCalibration(){
   if (!linesensorEnsureCalibrationAllocated()){
-    Serial.println("ERROR: could not allocate calibration arrays");
+    DEBUG_PRINTLN(F("ERROR: could not allocate calibration arrays"));
     return;
   }
   for (uint8_t i = 0; i < SENSOR_COUNT; i++){
     qtr.calibrationOn.minimum[i] = CALIBRATION_MIN[i];
     qtr.calibrationOn.maximum[i] = CALIBRATION_MAX[i];
   }
-  Serial.print("Loaded saved calibration for terrain ");
-  Serial.println(TERRAIN_NAME);
+  DEBUG_PRINTLN(F("Loaded saved calibration for terrain "), F(TERRAIN_NAME));
 }
 
 void linesensorStartCalibration(){
@@ -106,39 +105,31 @@ void linesensorCalibrate() {
   qtr.calibrate();
 }
 
-static void linesensorPrintArray(const char* name, const uint16_t* values){
-  Serial.print("static const uint16_t ");
-  Serial.print(name);
-  Serial.print("[SENSOR_COUNT] = {");
+static void linesensorPrintArray(const __FlashStringHelper* name, const uint16_t* values){
+  DEBUG_PRINT(F("static const uint16_t "), name, F("[SENSOR_COUNT] = {"));
   for (uint8_t i = 0; i < SENSOR_COUNT; i++){
-    Serial.print(values[i]);
-    if (i < SENSOR_COUNT - 1) Serial.print(", ");
+    DEBUG_PRINT(values[i]);
+    if (i < SENSOR_COUNT - 1) DEBUG_PRINT(F(", "));
   }
-  Serial.println("};");
+  DEBUG_PRINTLN(F("};"));
 }
 
 void linesensorPrintCalibration(){
   if (!qtr.calibrationOn.initialized){
-    Serial.println("No calibration data");
+    DEBUG_PRINTLN(F("No calibration data"));
     return;
   }
   // Same format as the arrays at the top of this file, ready to paste.
-  linesensorPrintArray("CALIBRATION_MIN", qtr.calibrationOn.minimum);
-  linesensorPrintArray("CALIBRATION_MAX", qtr.calibrationOn.maximum);
+  linesensorPrintArray(F("CALIBRATION_MIN"), qtr.calibrationOn.minimum);
+  linesensorPrintArray(F("CALIBRATION_MAX"), qtr.calibrationOn.maximum);
 }
 
 static void printRingBufferRows(){
-  Serial.print(F("CAPTURED:"));
-  Serial.print(lineFeatureToString(capturedLineFeature));
-  Serial.print(F(" BUFFER rows:"));
-  Serial.print(buffer.size());
-  Serial.print(F(" rowsSinceFeatureStart:"));
-  Serial.println(rowsSinceFeatureStart);
+  DEBUG_PRINTLN(F("event:capture,feature:"), lineFeatureToString(capturedLineFeature), F(",rows:"), buffer.size(), F(",rowsSinceFeatureStart:"), rowsSinceFeatureStart);
   for (uint8_t i = 0; i < buffer.size(); i++){
-    Serial.print(i);
-    Serial.print(' ');
+    DEBUG_PRINT(i, ' ');
     buffer.getElementAtIndexBeforeNewest(i).print(Serial);
-    Serial.println();
+    DEBUG_PRINTLN();
   }
 }
 
@@ -292,7 +283,7 @@ static void doRecordingRoutine(){
   if (rowsSinceFeatureStart > (BUFFER_SIZE - 1)){
     capturedLineFeature = LINE_FEATURE::UNKNOWN;
     detectorPhase = DETECTOR_PHASE::CAPTURED;
-    if (DEBUG) printRingBufferRows();
+    if (DEBUG_MESSAGES) printRingBufferRows();
     return;
   }
   
@@ -308,9 +299,6 @@ static void doRecordingRoutine(){
   }
   capturedLineFeature = linesensorClassify();
   detectorPhase = DETECTOR_PHASE::CAPTURED;
-  #if DEBUG
-  //if (DEBUG) printRingBufferRows();
-  #endif
 }
 
 static void doLineSensorSubRoutine(){
@@ -354,13 +342,5 @@ void doLineSensorRoutine() {
     }
 
     doLineSensorSubRoutine();
-
-    /* if (DEBUG) {
-      for (int8_t i = SENSOR_COUNT - 1; i >= 0; i--){   // same order as the rows: left → right
-        Serial.print(sensorValues[i]);
-        Serial.print(' ');
-      }
-      Serial.println((int) detectorPhase);
-    }  */
   }
 }

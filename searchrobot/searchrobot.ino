@@ -11,7 +11,7 @@
 
 void setup() {
   Serial.begin(9600);
-  Serial.println("Doing setup!");
+  DEBUG_PRINTLN(F("Doing setup!"));
 
   linesensorInit();
   linesensorLoadCalibration();
@@ -22,7 +22,7 @@ void setup() {
 
   userInputInit();
 
-  Serial.println("Done with setup!");
+  DEBUG_PRINTLN(F("Done with setup!"));
   serialInputPrintHelp();
 }
 
@@ -59,7 +59,7 @@ void loop() {
   if(currentInputState == MODE::NAVIGATING && lastInputState != currentInputState) navigationStart();
   if(currentInputState == MODE::CALIBRATING && lastInputState != MODE::CALIBRATING) linesensorStartCalibration();
   if(lastInputState == MODE::CALIBRATING && currentInputState != MODE::CALIBRATING) {
-    Serial.println("Calibration done, paste into linesensor.cpp:");
+    DEBUG_PRINTLN(F("Calibration done, paste into linesensor.cpp:"));
     linesensorPrintCalibration();
     linesensorLoadCalibration(); // the sweep is only printed, driving uses the saved values
   }
@@ -69,7 +69,7 @@ void loop() {
   doMainRoutine(currentInputState);
 
   
-  if (DEBUG) {
+  if (DEBUG_TELEMETRY) {
     debugPrintTelemetry();
     debugReportLoopDuration(micros() - loopStartTimeInMicroSeconds);
   }

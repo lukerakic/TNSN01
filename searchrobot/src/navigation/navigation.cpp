@@ -53,7 +53,7 @@ static Odometry lastOdometryForAngleCalculation = {0.0, 0.0};
 static TURN_ACTION plannedTurnAction = TURN_ACTION::STRAIGHT;
 
 // TURNING diagnostics:
-#define TURNING_DEBUG_PRINT_INTERVAL_MILLI_SECONDS 250 // turn status line, only with DEBUG
+#define TURNING_DEBUG_PRINT_INTERVAL_MILLI_SECONDS 250 // turn status line, only with DEBUG_MESSAGES
 #define TURNING_STALL_WARNING_MILLI_SECONDS 1000       // no wheel movement this long while turning -> warning
 static Odometry turningStartOdometry = {0.0, 0.0};
 static unsigned long turningLastMovementTimeInMilliSeconds = 0;
@@ -99,14 +99,7 @@ static void navigationTransitionToState(STATE state)
     turningLastMovementTimeInMilliSeconds = millis();
     turningLastDebugPrintTimeInMilliSeconds = 0;
     turningStallReported = false;
-    Serial.print(F("TURNING start: action:"));
-    Serial.print((int)plannedTurnAction);
-    Serial.print(F(",targetDeg:"));
-    Serial.print(turnActionToAngle(plannedTurnAction));
-    Serial.print(F(",heading:"));
-    Serial.print((int)currentHeading);
-    Serial.print(F(",lastFeature:"));
-    Serial.println(lineFeatureToString(lastCapturedLineFeature));
+    DEBUG_PRINTLN(F("event:turnStart,action:"), turnActionToString(plannedTurnAction), F(",targetDeg:"), turnActionToAngle(plannedTurnAction), F(",heading:"), directionToString(currentHeading), F(",lastFeature:"), lineFeatureToString(lastCapturedLineFeature));
     break;
 
   case STATE::APPROACHING:
@@ -114,9 +107,7 @@ static void navigationTransitionToState(STATE state)
     approachingStartAverageOdometry = driveGetAverageOdemetry();
     approachingLastAverageOdometry = approachingStartAverageOdometry;
     approachingLastMovementTimeInMilliSeconds = millis();
-    Serial.print(F("Object detected at "));
-    Serial.print(ultrasonicGetDistanceMilliMeter(), 0);
-    Serial.println(F(" mm, stopping"));
+    DEBUG_PRINTLN(F("event:objectDetected,mm:"), ultrasonicGetDistanceMilliMeter());
     break;
 
   case STATE::GRABBING:
@@ -127,35 +118,22 @@ static void navigationTransitionToState(STATE state)
 
   case STATE::EXITING:
     linesensorDisarmDetector();
-    Serial.println(F("All cylinders picked up, exiting"));
+    DEBUG_PRINTLN(F("event:exiting,cylinders:"), cylindersPickedUp);
     break;
 
   case STATE::STOPPED:
     if (stopReason == nullptr)
       stopReason = F("no reason");
-    Serial.print(F("STOP_REASON: "));
-    Serial.print(stopReason);
-    Serial.print(F(" COORD: row="));
-    Serial.print(currentCoordinate.row);
-    Serial.print(F(" col="));
-    Serial.print(currentCoordinate.col);
-    Serial.print(F(" HEADING: "));
-    Serial.print((int)currentHeading);
-    Serial.print(F(" INDEX: "));
-    Serial.print(routeIndex);
-    Serial.print(F(" DIRECTION AT INDEX: "));
+    DEBUG_PRINT(F("event:stop,reason:"), stopReason, F(",row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col, F(",heading:"), directionToString(currentHeading), F(",index:"), routeIndex, F(",routeDirection:"));
     if (routeIndex < ROUTE_FOR_STRATEGY_MAP_LEN)
     {
-      Serial.print((int)ROUTE_FOR_STRATEGY_MAP[routeIndex]);
+      DEBUG_PRINT(directionToString(ROUTE_FOR_STRATEGY_MAP[routeIndex]));
     }
     else
     {
-      Serial.print(F("end"));
+      DEBUG_PRINT(F("end"));
     }
-    Serial.print(F(" LAST_LINE_FEATURE: "));
-    Serial.print((int)lastCapturedLineFeature);
-    Serial.print(F(" PLANNED_TURN_ACTION: "));
-    Serial.println((int)plannedTurnAction);
+    DEBUG_PRINTLN(F(",feature:"), lineFeatureToString(lastCapturedLineFeature), F(",action:"), turnActionToString(plannedTurnAction));
     break;
 
   case STATE::RECOVERING:
@@ -351,18 +329,10 @@ static uint8_t navigationCellsSinceLastCapture()
 
 static void navigationPrintCell(const __FlashStringHelper *event)
 {
-  if (!DEBUG)
-    return;
-  Serial.print(F("CELL: row="));
-  Serial.print(currentCoordinate.row);
-  Serial.print(F(" col="));
-  Serial.print(currentCoordinate.col);
-  Serial.print(F(" heading="));
-  Serial.print(directionToString(currentHeading));
-  Serial.print(F(" distMm="));
-  Serial.print(driveGetAverageOdemetry() - averageOdmetryAtLastCapture, 0);
-  Serial.print(F(" at="));
-  Serial.println(event);
+  DEBUG_PRINTLN(F("event:cell,row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col,
+                F(",heading:"), directionToString(currentHeading),
+                F(",distMm:"), (int)(driveGetAverageOdemetry() - averageOdmetryAtLastCapture),
+                F(",at:"), event);
 }
 
 // Called every loop: moves one cell along currentHeading each time the robot crosses
@@ -376,8 +346,7 @@ static void navigationTrackCellOnStraight()
     Coordinate next = neighborCoordinate(currentCoordinate, currentHeading);
     if (next.row >= MAZE_ROWS || next.col >= MAZE_COLS) // uint8_t, so -1 wraps to 255
     {
-      if (DEBUG)
-        Serial.println(F("CELL: would leave the maze, kept at the edge"));
+      DEBUG_PRINTLN(F("event:cellEdge,row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col);
       continue;
     }
     currentCoordinate = next;
@@ -517,51 +486,27 @@ static void doTurningRoutine()
   bool isLineCentered = linesensorCenterIsDark() && fabs(linesensorGetError()) < TURNING_LINE_CENTERED_MAX_ERROR;
 
   unsigned long now = millis();
-  if (DEBUG && now - turningLastDebugPrintTimeInMilliSeconds >= TURNING_DEBUG_PRINT_INTERVAL_MILLI_SECONDS)
+  if (DEBUG_MESSAGES && now - turningLastDebugPrintTimeInMilliSeconds >= TURNING_DEBUG_PRINT_INTERVAL_MILLI_SECONDS)
   {
     turningLastDebugPrintTimeInMilliSeconds = now;
-    Serial.print(F("turn ms:"));
-    Serial.print(now - stateEntryTimeInMilliSeconds);
-    Serial.print(F(",angle:"));
-    Serial.print(currentAngleOffsetFromAnchorDirection);
-    Serial.print(F(",need:"));
-    Serial.print(targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES);
-    Serial.print(F(".."));
-    Serial.print(targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES);
-    Serial.print(F(",minOk:"));
-    Serial.print(hasPassedMinimumAngle);
-    Serial.print(F(",centerDark:"));
-    Serial.print(linesensorCenterIsDark());
-    Serial.print(F(",err:"));
-    Serial.print(linesensorGetError(), 2);
-    Serial.print(F(",centered:"));
-    Serial.print(isLineCentered);
-    Serial.print(F(",dL:"));
-    Serial.print(currentOdometry.leftMotorDistanceMilliMeter - turningStartOdometry.leftMotorDistanceMilliMeter);
-    Serial.print(F(",dR:"));
-    Serial.print(currentOdometry.rightMotorDistanceMilliMeter - turningStartOdometry.rightMotorDistanceMilliMeter);
-    Serial.print(F(",stillMs:"));
-    Serial.println(now - turningLastMovementTimeInMilliSeconds);
+    DEBUG_PRINTLN(F("event:turning,ms:"), now - stateEntryTimeInMilliSeconds,
+                  F(",angle:"), currentAngleOffsetFromAnchorDirection,
+                  F(",minDeg:"), targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES,
+                  F(",maxDeg:"), targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES,
+                  F(",minOk:"), hasPassedMinimumAngle,
+                  F(",centerDark:"), linesensorCenterIsDark(),
+                  F(",err:"), linesensorGetError(),
+                  F(",centered:"), isLineCentered,
+                  F(",dL:"), currentOdometry.leftMotorDistanceMilliMeter - turningStartOdometry.leftMotorDistanceMilliMeter,
+                  F(",dR:"), currentOdometry.rightMotorDistanceMilliMeter - turningStartOdometry.rightMotorDistanceMilliMeter,
+                  F(",stillMs:"), now - turningLastMovementTimeInMilliSeconds);
   }
 
   if (!turningStallReported && now - turningLastMovementTimeInMilliSeconds >= TURNING_STALL_WARNING_MILLI_SECONDS)
   {
     turningStallReported = true;
-    Serial.print(F("TURNING STALL: wheels have not moved for "));
-    Serial.print(TURNING_STALL_WARNING_MILLI_SECONDS);
-    Serial.println(F(" ms while commanded to turn (check pwm in telemetry)"));
+    DEBUG_PRINTLN(F("event:turnStall,ms:"), TURNING_STALL_WARNING_MILLI_SECONDS);
   }
-
-  // if(DEBUG){
-  //   Serial.print(F("angle:"));
-  //   Serial.print(currentAngleOffsetFromAnchorDirection);
-  //   Serial.print(F("  hasPassedMinimumAngle: "));
-  //   Serial.print(hasPassedMinimumAngle);
-  //   Serial.print(F("  hasPassedMaximumAngle: "));
-  //   Serial.print(hasPassedMaximumAngle);
-  //   Serial.print(F("  isLineCentered"));
-  //   Serial.println(isLineCentered);
-  // }
 
   if (hasPassedMaximumAngle)
   {
@@ -615,11 +560,7 @@ static void doApproachingRoutine()
   if (!hasStopped && !waitedTooLong)
     return;
 
-  Serial.print(F("Stopped at "));
-  Serial.print(ultrasonicGetDistanceMilliMeter(), 0);
-  Serial.print(F(" mm after rolling "));
-  Serial.print(averageOdometry - approachingStartAverageOdometry, 0);
-  Serial.println(hasStopped ? F(" mm, grabbing") : F(" mm, still moving but grabbing anyway"));
+  DEBUG_PRINTLN(F("event:approachDone,mm:"), ultrasonicGetDistanceMilliMeter(), F(",rolledMm:"), averageOdometry - approachingStartAverageOdometry, F(",stopped:"), hasStopped);
   navigationTransitionToState(STATE::GRABBING);
 }
 
@@ -633,10 +574,7 @@ static void doGrabbingRoutine()
   // only counted once the whole grab and lift sequence has finished
   cylindersPickedUp++;
   ultrasonicSetEnabled(true); // arm is back up on top, look for objects again from scratch
-  Serial.print(F("Cylinder picked up: "));
-  Serial.print(cylindersPickedUp);
-  Serial.print(F(" of "));
-  Serial.println(CYLINDERS_TO_COLLECT);
+  DEBUG_PRINTLN(F("event:cylinder,count:"), cylindersPickedUp, F(",of:"), CYLINDERS_TO_COLLECT);
 
   if (cylindersPickedUp >= CYLINDERS_TO_COLLECT)
   {

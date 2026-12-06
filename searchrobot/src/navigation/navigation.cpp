@@ -9,7 +9,7 @@
 #include "maze_data.h"
 #include <Arduino.h>
 
-#define NAVIGATION_STRATEGY_CHOICE (NAVIGATION_STRATEGY::ROUTE)
+#define NAVIGATION_STRATEGY_CHOICE (NAVIGATION_STRATEGY::MAP)
 
 #define AXEL_LENGTH_MM 178.0f // placeholdervalue
 #define SENSOR_TO_AXEL_LENGTH_MM 68.0f
@@ -45,6 +45,7 @@ static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 static uint8_t routeIndex = 0;
 
 static float averageOdmetryAtLastCapture = 0.0f;
+static uint8_t cellsMovedSinceLastCapture = 0; // cells already counted by navigationTrackCellOnStraight()
 
 // TURNING:
 static float currentAngleOffsetFromAnchorDirection = 0.0f;
@@ -170,6 +171,7 @@ void navigationStart()
   currentHeading = DIRECTIONS::WEST;
   routeIndex = 0;
   averageOdmetryAtLastCapture = driveGetAverageOdemetry();
+  cellsMovedSinceLastCapture = 0;
 
   currentAngleOffsetFromAnchorDirection = 0.0f;
   lastOdometryForAngleCalculation = driveGetOdometry();
@@ -339,60 +341,81 @@ static void planActionsFromFeatureWithStrategyRandom(LINE_FEATURE feature)
   plannedTurnAction = allowedTurnActions[random(numberOfAllowedTurnActions)];
 }
 
+// Cells between the last capture and here. The capture is at a cell center, so the robot
+// is in the next cell from half a cell (150 mm) on, then every 300 mm after that.
+static uint8_t navigationCellsSinceLastCapture()
+{
+  float distanceSinceLastCapture = driveGetAverageOdemetry() - averageOdmetryAtLastCapture;
+  return (distanceSinceLastCapture > 0) ? (uint8_t)round(distanceSinceLastCapture / DISTANCE_BETWEEN_CELL_CENTERS) : 0;
+}
+
+static void navigationPrintCell(const __FlashStringHelper *event)
+{
+  if (!DEBUG)
+    return;
+  Serial.print(F("CELL: row="));
+  Serial.print(currentCoordinate.row);
+  Serial.print(F(" col="));
+  Serial.print(currentCoordinate.col);
+  Serial.print(F(" heading="));
+  Serial.print(directionToString(currentHeading));
+  Serial.print(F(" distMm="));
+  Serial.print(driveGetAverageOdemetry() - averageOdmetryAtLastCapture, 0);
+  Serial.print(F(" at="));
+  Serial.println(event);
+}
+
+// Called every loop: moves one cell along currentHeading each time the robot crosses
+// into the next cell, so currentCoordinate is right between junctions too.
+static void navigationTrackCellOnStraight()
+{
+  uint8_t cellsSinceLastCapture = navigationCellsSinceLastCapture();
+  while (cellsMovedSinceLastCapture < cellsSinceLastCapture)
+  {
+    cellsMovedSinceLastCapture++;
+    Coordinate next = neighborCoordinate(currentCoordinate, currentHeading);
+    if (next.row >= MAZE_ROWS || next.col >= MAZE_COLS) // uint8_t, so -1 wraps to 255
+    {
+      if (DEBUG)
+        Serial.println(F("CELL: would leave the maze, kept at the edge"));
+      continue;
+    }
+    currentCoordinate = next;
+    navigationPrintCell(F("straight"));
+  }
+}
+
+// At a capture: catch up on any cell not counted yet (normally none), then print.
+static void navigationUpdateCurrentCoordinate(LINE_FEATURE feature)
+{
+  navigationTrackCellOnStraight();
+  navigationPrintCell(lineFeatureToString(feature));
+}
+
+// Same turns as the ROUTE strategy (ROUTE_FOR_STRATEGY_ROUTE), plus tracking of currentCoordinate.
 static void planActionsFromFeatureWithStrategyMap(LINE_FEATURE feature)
 {
-  uint8_t cellsMoved = round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
+  navigationUpdateCurrentCoordinate(feature);
 
-  if (cellsMoved == 0)
+  // ----- copy of planActionsFromFeatureWithStrategyRoute -----
+  if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN)
   {
-    stopReason = F("cellsMoved == 0");
-    plannedTurnAction = TURN_ACTION::UNKNOWN;
-    return;
-  }
-  else if (cellsMoved + routeIndex > ROUTE_FOR_STRATEGY_MAP_LEN)
-  {
-    stopReason = F("cellsMoved + routeIndex > ROUTE_FOR_STRATEGY_MAP_LEN");
+    stopReason = F("end of route");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return;
   }
 
-  bool explorationRouteSaysToGoStraightForCellsMoved = true;
-  for (int i = routeIndex; i < routeIndex + cellsMoved; i++)
+  TURN_ACTION desiredTurnFromRoute = ROUTE_FOR_STRATEGY_ROUTE[routeIndex];
+
+  if (!lineFeatureAllowsTurnAction(feature, desiredTurnFromRoute))
   {
-    explorationRouteSaysToGoStraightForCellsMoved = explorationRouteSaysToGoStraightForCellsMoved && (currentHeading == ROUTE_FOR_STRATEGY_MAP[i]);
-  }
-  if (!explorationRouteSaysToGoStraightForCellsMoved)
-  {
-    stopReason = F("!explorationRouteSaysToGoStraightForCellsMoved");
+    stopReason = F("route turn not possible at feature");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return;
   }
 
-  for (int i = 0; i < cellsMoved; i++)
-  {
-    currentCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
-  }
-  routeIndex += cellsMoved;
-
-  if (routeIndex == ROUTE_FOR_STRATEGY_MAP_LEN)
-  {
-    stopReason = F("routeIndex == ROUTE_FOR_STRATEGY_MAP_LEN");
-    plannedTurnAction = TURN_ACTION::UNKNOWN;
-    return;
-  }
-
-  TURN_ACTION desiredTurnFromExplorationRoute = getDesiredTurnFromExplorationRoute();
-
-  bool isConflict = !lineFeatureAllowsTurnAction(feature, desiredTurnFromExplorationRoute);
-
-  if (isConflict)
-  {
-    stopReason = F("desiredTurnFromExplorationRoute not possible at feature");
-    plannedTurnAction = TURN_ACTION::UNKNOWN;
-    return;
-  }
-
-  plannedTurnAction = desiredTurnFromExplorationRoute;
+  plannedTurnAction = desiredTurnFromRoute;
+  routeIndex++;
 }
 
 void planActionsFromFeature(LINE_FEATURE feature)
@@ -438,6 +461,7 @@ static void doExamingRoutine()
 
     planActionsFromFeature(capturedLineFeature);
     averageOdmetryAtLastCapture = driveGetAverageOdemetry();
+    cellsMovedSinceLastCapture = 0;
 
     switch (plannedTurnAction)
     {
@@ -636,6 +660,8 @@ static void doDefaultRoutine()
 
 void doNavigationRoutine(STATE state)
 {
+  navigationTrackCellOnStraight();
+
   switch (state)
   {
   case STATE::FOLLOWING:

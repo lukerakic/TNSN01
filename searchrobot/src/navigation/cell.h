@@ -1,12 +1,25 @@
 #pragma once
 #include <stdint.h>
+#include <Arduino.h>
 
+// Map directions, relative to cell (0,0) in the top left corner:
+// NORTH = lower row, SOUTH = higher row, WEST = lower col, EAST = higher col.
 enum class DIRECTIONS : uint8_t{
     NORTH,
     EAST,
     SOUTH,
     WEST,
 };
+
+inline const __FlashStringHelper* directionToString(DIRECTIONS direction){
+  switch (direction) {
+    case DIRECTIONS::NORTH: return F("NORTH");
+    case DIRECTIONS::EAST:  return F("EAST");
+    case DIRECTIONS::SOUTH: return F("SOUTH");
+    case DIRECTIONS::WEST:  return F("WEST");
+  }
+  return F("UNKNOWN");
+}
 
 struct Coordinate{
     uint8_t row;

@@ -62,6 +62,8 @@ bool linesensorIsLineVisable();
 
 bool linesensorCenterIsDark();
 
+bool linesensorAnyIsDark();
+
 void linesensorArmDetector();
 
 void linesensorDisarmDetector();

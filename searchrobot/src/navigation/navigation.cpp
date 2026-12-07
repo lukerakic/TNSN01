@@ -21,15 +21,16 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 #define TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES 45.0f
 #define TURNING_LINE_CENTERED_MAX_ERROR 0.25f
 
-#define FOLLOWING_SPEED_MM_PER_SECOND 200.0f
-#define EXAMING_SPEED_MM_PER_SECOND 50.0f
+#define FOLLOWING_SPEED_MM_PER_SECOND 300.0f
+#define EXAMING_SPEED_MM_PER_SECOND 200.0f
 #define TURNING_SPEED_MM_PER_SECOND 150.0f
-#define ALIGNING_SPEED_MM_PER_SECOND 50.0f
+#define ALIGNING_SPEED_MM_PER_SECOND 200.0f
+#define BLIND_SPEED_MM_PER_SECOND 200.0f
 
 // APPROACHING: stop as soon as an object is seen, let the robot come to rest, then grab.
 // The robot rolls on after stopping, so it ends up closer than this. Raise the start
 // distance if the cylinder ends up too far back in the claw, lower it if not far enough.
-#define APPROACHING_START_DISTANCE_MM 120.0f    // FOLLOWING -> APPROACHING (averaged ultrasonic distance)
+#define APPROACHING_START_DISTANCE_MM 140.0f    // FOLLOWING -> APPROACHING (averaged ultrasonic distance)
 #define APPROACHING_LOST_DISTANCE_MM 150.0f     // APPROACHING -> FOLLOWING, object went away
 #define APPROACHING_STILL_MILLI_SECONDS 150     // no encoder movement this long = robot has stopped
 #define APPROACHING_MAX_WAIT_MILLI_SECONDS 1500 // grab anyway if it hasn't come to rest by then
@@ -44,7 +45,6 @@ static Coordinate currentCoordinate = START_CELL_COORDINATE;
 static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 static uint8_t routeIndex = 0;
 static bool isExiting = false;
-static bool isFirstExitFeature = false;
 
 static float averageOdmetryAtLastCapture = 0.0f;
 static uint8_t cellsMovedSinceLastCapture = 0; // cells already counted by navigationTrackCellOnStraight()
@@ -81,7 +81,6 @@ static LINE_FEATURE lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
 
 static void navigationSetExitMode(bool enabled){
   isExiting = enabled;
-  isFirstExitFeature = enabled;
 }
 
 static void navigationTransitionToState(STATE state){
@@ -195,9 +194,11 @@ bool navigationStartExiting() {
     default:
       return false;
   }
-  if (neighborIndex(currentCoordinate, currentHeading) == CELL_WALL) return false;
+  DIRECTIONS exitDirection = cellAt(currentCoordinate).nextDirToExit();
+  if (neighborIndex(currentCoordinate, exitDirection) == CELL_WALL) return false;
 
   averageOdmetryAtLastCapture = driveGetAverageOdemetry();
+  cellsMovedSinceLastCapture = 0;
   stopReason = nullptr;
   navigationSetExitMode(true);
   ultrasonicSetEnabled(false);
@@ -436,63 +437,6 @@ static bool exitPathMatchesFeature(LINE_FEATURE feature){
          lineFeatureAllowsTurnAction(feature, desiredTurn);
 }
 
-static bool featureMatchesPlannedActionAtCurrentCell(LINE_FEATURE feature)
-{
-  if (isExiting)
-    return exitPathMatchesFeature(feature);
-
-  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::ROUTE)
-  {
-    return routeIndex < ROUTE_FOR_STRATEGY_ROUTE_LEN &&
-           lineFeatureAllowsTurnAction(feature, ROUTE_FOR_STRATEGY_ROUTE[routeIndex]);
-  }
-
-  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::RANDOM)
-  {
-    return lineFeatureAllowsTurnAction(feature, TURN_ACTION::STRAIGHT) ||
-           lineFeatureAllowsTurnAction(feature, TURN_ACTION::LEFT) ||
-           lineFeatureAllowsTurnAction(feature, TURN_ACTION::RIGHT) ||
-           lineFeatureAllowsTurnAction(feature, TURN_ACTION::AROUND);
-  }
-
-  return false;
-}
-
-static bool updateCurrentCoordinateFromTravel(LINE_FEATURE feature){
-  float distanceTravelled = driveGetAverageOdemetry() - averageOdmetryAtLastCapture;
-  int cellsMoved = round(distanceTravelled / DISTANCE_BETWEEN_CELL_CENTERS);
-  Coordinate startCoordinate = currentCoordinate;
-  if (cellsMoved < 0 || (cellsMoved == 0 && !isFirstExitFeature)) {
-    stopReason = F("no cell movement detected");
-    plannedTurnAction = TURN_ACTION::UNKNOWN;
-    return false;
-  }
-
-  for (int i = 0; i < cellsMoved; i++) {
-    if (neighborIndex(currentCoordinate, currentHeading) < 0) {
-      if (featureMatchesPlannedActionAtCurrentCell(feature)) {
-        DEBUG_PRINTLN(F("event:coordinateCorrected,fromRow:"), startCoordinate.row,
-                      F(",fromCol:"), startCoordinate.col,
-                      F(",distanceMm:"), distanceTravelled,
-                      F(",cells:"), cellsMoved,
-                      F(",row:"), currentCoordinate.row,
-                      F(",col:"), currentCoordinate.col);
-        return true;
-      }
-
-      DEBUG_PRINTLN(F("event:coordinateTrackingFailure,fromRow:"), startCoordinate.row,
-                    F(",fromCol:"), startCoordinate.col,
-                    F(",distanceMm:"), distanceTravelled,
-                    F(",cells:"), cellsMoved);
-      stopReason = F("coordinate tracking reached maze boundary or wall");
-      plannedTurnAction = TURN_ACTION::UNKNOWN;
-      return false;
-    }
-    currentCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
-  }
-  return true;
-}
-
 static void planActionsFromFeatureForExit(LINE_FEATURE feature){
   if (!exitPathMatchesFeature(feature)) {
     stopReason = F("shortest exit path is not available at feature");
@@ -519,46 +463,61 @@ void planActionsFromFeature(LINE_FEATURE feature){
 }
 
 static bool tryHandleBlindCellEntry() {
-  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
-    int rawCells = (int)round((driveGetAverageOdemetry() - averageOdmetryAtLastCapture) / DISTANCE_BETWEEN_CELL_CENTERS);
-    uint8_t cellsMoved = (uint8_t)(rawCells < 1 ? 1 : rawCells);
-
-    Coordinate destCoord = currentCoordinate;
-    for (uint8_t i = 0; i < cellsMoved; i++) {
-      if (neighborIndex(destCoord, currentHeading) < 0) {
+  if (isExiting) {
+    if (cellAt(currentCoordinate).lines() != 0) {
+      if (neighborIndex(currentCoordinate, currentHeading) < 0) {
         return false;
       }
-      destCoord = neighborCoordinate(destCoord, currentHeading);
-    }
-    if (cellAt(destCoord).lines() != 0) {
-      return false;
-    }
 
-    if (cellsMoved + routeIndex > ROUTE_FOR_STRATEGY_MAP_LEN) {
-      stopReason = F("cellsMoved + routeIndex > ROUTE_FOR_STRATEGY_MAP_LEN");
-      plannedTurnAction = TURN_ACTION::UNKNOWN;
-      navigationTransitionToState(STATE::STOPPED);
-      return true;
-    }
-    for (uint8_t i = routeIndex; i < routeIndex + cellsMoved; i++) {
-      if (currentHeading != ROUTE_FOR_STRATEGY_MAP[i]) {
-        stopReason = F("!explorationRouteSaysToGoStraightForCellsMoved");
-        plannedTurnAction = TURN_ACTION::UNKNOWN;
-        navigationTransitionToState(STATE::STOPPED);
-        return true;
+      Coordinate nextCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
+      if (cellAt(nextCoordinate).lines() != 0) {
+        return false;
       }
+      currentCoordinate = nextCoordinate;
     }
 
-    currentCoordinate = destCoord;
-    routeIndex += cellsMoved;
-    if (routeIndex == ROUTE_FOR_STRATEGY_MAP_LEN) {
-      stopReason = F("routeIndex == ROUTE_FOR_STRATEGY_MAP_LEN");
+    DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();
+    if (neighborIndex(currentCoordinate, desiredDirection) == CELL_WALL) {
+      stopReason = F("exit path is blocked from blind cell");
+      navigationTransitionToState(STATE::STOPPED);
+      return true;
+    }
+
+    plannedTurnAction = relativeTurn(currentHeading, desiredDirection);
+    navigationTransitionToState(STATE::BLIND_TRAVERSAL);
+    return true;
+  }
+
+  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
+    if (cellAt(currentCoordinate).lines() != 0) {
+      if (neighborIndex(currentCoordinate, currentHeading) < 0) {
+        return false;
+      }
+
+      Coordinate nextCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
+      if (cellAt(nextCoordinate).lines() != 0) {
+        return false;
+      }
+      currentCoordinate = nextCoordinate;
+    }
+
+    if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN) {
+      stopReason = F("end of route at blind cell");
       plannedTurnAction = TURN_ACTION::UNKNOWN;
       navigationTransitionToState(STATE::STOPPED);
       return true;
     }
 
-    plannedTurnAction = getDesiredTurnFromExplorationRoute();
+    plannedTurnAction = ROUTE_FOR_STRATEGY_ROUTE[routeIndex];
+    DIRECTIONS desiredDirection = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
+    if (neighborIndex(currentCoordinate, desiredDirection) < 0) {
+      stopReason = F("blind-cell route turn is blocked");
+      plannedTurnAction = TURN_ACTION::UNKNOWN;
+      navigationTransitionToState(STATE::STOPPED);
+      return true;
+    }
+
+    routeIndex++;
     navigationTransitionToState(STATE::BLIND_TRAVERSAL);
     return true;
   }
@@ -610,13 +569,6 @@ static void doExamingRoutine()
       navigationTransitionToState(STATE::STOPPED);
       return;
     }
-
-    if ((isExiting || NAVIGATION_STRATEGY_CHOICE != NAVIGATION_STRATEGY::MAP) &&
-        !updateCurrentCoordinateFromTravel(capturedLineFeature)) {
-      navigationTransitionToState(STATE::STOPPED);
-      return;
-    }
-    if (isExiting) isFirstExitFeature = false;
 
     planActionsFromFeature(capturedLineFeature);
     averageOdmetryAtLastCapture = driveGetAverageOdemetry();
@@ -675,7 +627,6 @@ static void doTurningRoutine()
   if (isBlindTurn) {
     if (turnedAngleInTurnDirection >= targetAngleMagnitude) {
       currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
-      averageOdmetryAtLastCapture = driveGetAverageOdemetry() - ALIGNING_DISTANCE_MM;
       isBlindTurn = false;
       plannedTurnAction = TURN_ACTION::STRAIGHT;
       navigationTransitionToState(STATE::BLIND_TRAVERSAL);
@@ -723,6 +674,7 @@ static void doTurningRoutine()
   {
     currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
     averageOdmetryAtLastCapture = driveGetAverageOdemetry() - ALIGNING_DISTANCE_MM;
+    cellsMovedSinceLastCapture = 0;
     navigationTransitionToState(STATE::FOLLOWING);
     return;
   }
@@ -750,12 +702,11 @@ static void doBlindTraversalRoutine() {
     }
   } else if (linesensorAnyIsDark()) {
     // Case 2: Driving straight through or exiting after a blind turn -> resume line following on contact
-    averageOdmetryAtLastCapture = driveGetAverageOdemetry() - (DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) - ALIGNING_DISTANCE_MM;
     navigationTransitionToState(STATE::FOLLOWING);
     return;
   }
 
-  driveSetTargetMotorSpeed(TURNING_SPEED_MM_PER_SECOND, TURNING_SPEED_MM_PER_SECOND);
+  driveSetTargetMotorSpeed(BLIND_SPEED_MM_PER_SECOND, BLIND_SPEED_MM_PER_SECOND);
 }
 
 static void doRecoveringRoutine()

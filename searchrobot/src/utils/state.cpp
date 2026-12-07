@@ -18,7 +18,9 @@ const char* stateToString(STATE state) {
         case STATE::TURNING:         return "TURNING";
         case STATE::BLIND_TRAVERSAL: return "BLIND_TRAVERSAL";
         case STATE::RECOVERING:      return "RECOVERING";
+        case STATE::APPROACHING: return "APPROACHING";
         case STATE::GRABBING:    return "GRABBING";
+        case STATE::EXITING:     return "EXITING";
         case STATE::STOPPED:     return "STOPPED";
         case STATE::UNKNOWN:     return "UNKNOWN";
     }

@@ -7,7 +7,9 @@ enum class STATE{
     TURNING,
     BLIND_TRAVERSAL,
     RECOVERING,
+    APPROACHING,
     GRABBING,
+    EXITING,
     STOPPED,
     UNKNOWN,
 };

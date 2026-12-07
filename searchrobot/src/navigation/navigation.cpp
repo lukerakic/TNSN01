@@ -465,15 +465,31 @@ void planActionsFromFeature(LINE_FEATURE feature){
 static bool tryHandleBlindCellEntry() {
   if (isExiting) {
     if (cellAt(currentCoordinate).lines() != 0) {
-      if (neighborIndex(currentCoordinate, currentHeading) < 0) {
-        return false;
+      DIRECTIONS previousDirection = leftOf(leftOf(currentHeading));
+      Coordinate previousCoordinate = neighborCoordinate(currentCoordinate, previousDirection);
+      if (previousCoordinate.row < MAZE_ROWS &&
+          previousCoordinate.col < MAZE_COLS &&
+          neighborIndex(previousCoordinate, currentHeading) >= 0 &&
+          cellAt(previousCoordinate).lines() == 0) {
+        Coordinate trackedCoordinate = currentCoordinate;
+        currentCoordinate = previousCoordinate;
+        DEBUG_PRINTLN(F("event:coordinateCorrected,reason:blindCell,fromRow:"), trackedCoordinate.row,
+                      F(",fromCol:"), trackedCoordinate.col,
+                      F(",row:"), currentCoordinate.row,
+                      F(",col:"), currentCoordinate.col);
       }
 
-      Coordinate nextCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
-      if (cellAt(nextCoordinate).lines() != 0) {
-        return false;
+      if (cellAt(currentCoordinate).lines() != 0) {
+        if (neighborIndex(currentCoordinate, currentHeading) < 0) {
+          return false;
+        }
+
+        Coordinate nextCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
+        if (cellAt(nextCoordinate).lines() != 0) {
+          return false;
+        }
+        currentCoordinate = nextCoordinate;
       }
-      currentCoordinate = nextCoordinate;
     }
 
     DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();

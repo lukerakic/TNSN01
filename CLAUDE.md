@@ -79,11 +79,13 @@ How they fit together:
 - Module-internal functions and variables are `static` in the .cpp. Header functions are `inline`. Arrays are defined in the .cpp and declared `extern` in the header (the length too). `#pragma once` everywhere.
 - Constants as `#define`, expressions in outer parentheses, physical units in the name (`_MM`, `_MM_PER_SECOND`, `_DEGREES`). Derived values are computed from their parts and checked with `static_assert`.
 - Printed strings in `F("...")`.
+- All printing goes through `src/utils/debug.h`: messages with `DEBUG_PRINT(...)` / `DEBUG_PRINTLN(...)` (any number of arguments, on with `DEBUG_MESSAGES`), telemetry in `debug.cpp` (on with `DEBUG_TELEMETRY`). No `Serial.print` in other modules. Both flags false for runs without USB.
+- Events are one line `event:<name>,label:value,...`; enums printed by name (`lineFeatureToString`, `turnActionToString`, `directionToString`).
 - Robot-frame quantities are positive = left (turn angle, line error, steering, higher row bit). Map headings (DIRECTIONS) are clockwise N, E, S, W; convert only with `leftOf` / `rightOf` / `relativeTurn` / `newHeadingAfterAppliedTurnAction`.
 
 ## Testing and debugging
 
-- Telemetry: `src/utils/debug.h` (`DEBUG`, `TELEMETRY_PROFILE`, interval 500 ms), `label:value` lines. Drive profile: ticks, dist, tgt, act, pwm, int.
-- Stop report (always printed on STOPPED): reason, cell, heading, index, route direction, last feature, planned action. Codes: heading 0 N, 1 E, 2 S, 3 W; feature 0 LINE, 1 LEFT_TURN, 2 RIGHT_TURN, 3 LEFT_T, 4 RIGHT_T, 5 STRAIGHT_T, 6 CROSSING, 7 LINE_END, 8 MISSING, 9 UNKNOWN; action 0 STRAIGHT, 1 LEFT, 2 RIGHT, 3 AROUND, 4 UNKNOWN.
+- Telemetry: `src/utils/debug.h` (`DEBUG_TELEMETRY`, `TELEMETRY_PROFILE`, interval 500 ms), `label:value` lines starting with `t:`. Common: loopAvgUs, loopMaxUs, mmPerLoop, rowLagMaxMm, mode, state. Drive profile: ticks, dist, tgt, act, pwm, int.
+- Events (`DEBUG_MESSAGES`): `stop` (on STOPPED: reason, cell, heading, index, route direction, feature, action), `capture` (detector overflow: feature and the evidence rows), `turnStart`, `turning` (every 250 ms), `turnStall`, `objectDetected`, `approachDone`, `cylinder`, `exiting`. Example: `event:stop,reason:end of route,row:6,col:3,heading:WEST,index:5,routeDirection:EAST,feature:LINE_END,action:UNKNOWN`.
 - Motor curve: `src/utils/encoder_test.h` (`ENCODER_TEST`). Not included by `searchrobot.ino`; to run it, include it and call `encoderTestHandleLoop()` in `loop()`. Check odometry against a tape measure.
 - Test logs (`*.txt`) are git-ignored.

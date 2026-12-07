@@ -24,7 +24,8 @@ Findings from the review on 2026-11-28, updated 2026-12-05 after the hardware te
 - [x] 2c. `attachInterrupt` on pins 8/12 (not interrupt pins); polling only
 - [x] 2d. Transition mechanism with entry actions (save odometry/time, reset angle, arm detector)
 - [ ] 2e. Refuse NAVIGATING until the line sensor has been calibrated since power-on (otherwise raw values are used silently)
-- [ ] 2f. Telemetry: a profile per test step (drive / line / navigation) chosen by a define; add mode, PWM, integral, ticks, D, control signal, detector phase, cell/heading/index, loop duration; plotter-friendly `label:value` format; labels in `F()`; getters in the modules
+- [ ] 2f. Telemetry: a profile per test step (drive / line / navigation) chosen by a define; add mode, PWM, integral, ticks, D, control signal, detector phase, loop duration; plotter-friendly `label:value` format; labels in `F()`; getters in the modules. Navigation fields: 2g
+- [ ] 2g. Navigation telemetry: fill `debugPrintNavigationTelemetry` with cell, heading, route index, planned and next turn action. Read-only getters in `navigation.h`; the next action is computed in navigation per strategy (ROUTE: route entry, MAP: `relativeTurn` to the route direction, RANDOM / end of route: UNKNOWN). Enum names: `turnActionToString` / `directionToString` exist in `cell.h`. The stop report uses the same getter (replaces 5g)
 
 ## 3. Linesensor detector lifecycle
 - [x] 3a. Buffer cleared on navigation state change; pre-trigger evidence lost (`linesensor.cpp:216-219`); restart into same state doesn't reset; reset sets odometry reference to 0 instead of current
@@ -38,6 +39,7 @@ Findings from the review on 2026-11-28, updated 2026-12-05 after the hardware te
 - [x] 3i. Row spacing 1 mm, trigger rows, window before trigger: reconcile doc vs code
 - [ ] 3j. Straight-through junctions sometimes classified `LINE` -> route index not advanced -> next junction "route turn not possible" (lab course runs 1-2, 2026-11-30; run 3 completed). Diagnose with 4q + row print (rows of the branch); then `MINIMUM_BRANCH_MM`, `DARK_ABOVE`/`LIGHT_BELOW` or junction speed (1l) (#16)
 - [ ] 3k. Line following KP 3 / KD 0 works at 200 mm/s (KP 30 oscillated). If FOLLOWING is raised: add KD, start ≈ 15 × KP (derivative is per mm)
+- [ ] 3l. Row undersampling: at high speed or in slow loops the rows end up further apart than 3 mm (~1.8 mm per loop at 200 mm/s, more when `loopMaxUs` spikes), so branches lose rows. Report the row spacing (`deltaOdometry` when a row is pushed) to debug like `debugReportLoopDuration`, print the max as `rowMaxMm` next to `loopMaxUs`; > ~4.5 mm is noticeably coarse, ≥ 6 mm skips a whole row
 
 ## 4. Navigation
 - [x] 4a. Turning end conditions inverted; AROUND never ends
@@ -58,8 +60,9 @@ Findings from the review on 2026-11-28, updated 2026-12-05 after the hardware te
 - [x] 4p. Route strategy: one `TURN_ACTION` per capture (`ROUTE_FOR_STRATEGY_ROUTE` in `maze_data`), index +1 per accepted capture, conflict check against the feature; `NAVIGATION_STRATEGY_CHOICE` selects MAP / RANDOM / ROUTE
 - [ ] 4q. Capture log per feature, always on: feature, route index, planned action, average odometry (the "log per junction" part of 4o)
 - [ ] 4r. Cylinder pickup as a state chain like a junction: FOLLOWING (ultrasonic sees an object) -> confirm it is a cylinder (the "person", a wooden block) and not a wall: consistent readings, and the measured distance clearly shorter than the distance to the next wall ahead from the map (needs 4s, same distance lookup as 4t) -> APPROACHING (drive measured distance minus grab distance) -> GRABBING (servo sequence) -> FOLLOWING (#17)
-- [ ] 4s. Localization in MAP mode: pose (cell, heading, progress since last junction) kept up to date continuously, not only at captures, and printed in the navigation telemetry profile (`debugPrintNavigationTelemetry` is empty, see 2f); verify it after the recent changes (#18)
+- [ ] 4s. Localization in MAP mode: pose (cell, heading, progress since last junction) kept up to date continuously, not only at captures (printed by 2g); verify it after the recent changes (#18)
 - [ ] 4t. Distance to the next junction from the map (needs 4s): slow down to EXAMING speed some distance before it, so the junction is examined at low speed and not overrun; fixes the coasting in 1l at its source (#19)
+- [ ] 4u. Turn overshoot: the robot keeps rotating after TURNING ends (~27° at 200 mm/s pivot, ~120° total for a RIGHT, 2026-12-05), FOLLOWING loses the line -> false LINE_END. Pivot fast until the minimum angle, then search slowly; if it still overshoots, settle with targets 0 (driver short brake, check MDD3A truth table) before FOLLOWING
 
 ## 5. Cleanup
 - [x] 5a. Delete stale `src/utils/maze_data.h` (same include guard, different `Cell`)
@@ -68,7 +71,6 @@ Findings from the review on 2026-11-28, updated 2026-12-05 after the hardware te
 - [x] 5d. `#pragma once` in `navigation.cpp`; redundant guard + pragma in `maze_data.h`
 - [x] 5e. `linesensorClassify` takes buffer by value and shadows global; row helpers not `const`
 - [ ] 5f. Temporary route inside `planActionsFromFeatureWithStrategyRoute` -> `maze_data` as the lab test course (or remove)
-- [ ] 5g. Stop report prints `ROUTE_FOR_STRATEGY_MAP[routeIndex]` also in ROUTE mode
 - [ ] 5h. Remove commented-out debug prints (sensor values, turn angle) once diagnosis is done
 - [ ] 5i. Remove the obstacle check from `searchrobot.ino` (orchestration in main); replaced by 4r
 - [ ] 5j. `doServosGrabAndLiftRoutine()` is called from navigation's GRABBING routine; call it from the main loop every pass, navigation only starts it and checks done
@@ -85,4 +87,6 @@ Findings from the review on 2026-11-28, updated 2026-12-05 after the hardware te
 
 ## Only if testing shows the need
 - Acceleration ramp on the targets in drive, if the wheels slip or the robot jerks at starts/stops (check: does Aligning's distance match a ruler?)
-- Turning as a controller (pivot speed from the remaining angle, P first), if turns overshoot or stop short of the line (check: angle at the end of the turn vs target)
+- Turning as a controller (pivot speed from the remaining angle, P first), if 4u's two-speed pivot still overshoots or stops short of the line (check: angle at the end of the turn vs target)
+- Active reverse braking in drive (reverses 1e), if 4u's slow search and settle leave too much overshoot; needs channel B, otherwise odometry counts the wrong direction while braking
+- Encoder channel B for the real wheel direction, if odometry or the turn angle is wrong after pivots (a coasting wheel is counted in the commanded direction)

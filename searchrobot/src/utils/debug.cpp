@@ -5,19 +5,45 @@
 #include "../input/user_input.h"
 
 static unsigned long longestLoopDurationInMicroSeconds = 0;
+static unsigned long sumLoopDurationInMicroSeconds = 0;
+static uint16_t numberOfLoops = 0;
+static float averageOdometryAtLastPrint = 0;
+static float longestRowLagInMilliMeters = 0;
 
 void debugReportLoopDuration(unsigned long loopDurationInMicroSeconds){
+  sumLoopDurationInMicroSeconds += loopDurationInMicroSeconds;
+  numberOfLoops++;
   if (loopDurationInMicroSeconds > longestLoopDurationInMicroSeconds){
     longestLoopDurationInMicroSeconds = loopDurationInMicroSeconds;
   }
 }
 
+void debugReportRowLag(float rowLagInMilliMeters){
+  if (rowLagInMilliMeters > longestRowLagInMilliMeters){
+    longestRowLagInMilliMeters = rowLagInMilliMeters;
+  }
+}
+
 static void debugPrintCommonTelemetry(unsigned long currentTimeInMilliSeconds){
+  float currentAverageOdometry = driveGetAverageOdemetry();
+
   Serial.print(F("t:"));
   Serial.print(currentTimeInMilliSeconds);
+  Serial.print(F(",loopAvgUs:"));
+  Serial.print(numberOfLoops > 0 ? sumLoopDurationInMicroSeconds / numberOfLoops : 0);
   Serial.print(F(",loopMaxUs:"));
   Serial.print(longestLoopDurationInMicroSeconds);
+  Serial.print(F(",mmPerLoop:"));
+  Serial.print(numberOfLoops > 0 ? (currentAverageOdometry - averageOdometryAtLastPrint) / numberOfLoops : 0.0f);
+  Serial.print(F(",rowLagMaxMm:"));
+  Serial.print(longestRowLagInMilliMeters);
+
   longestLoopDurationInMicroSeconds = 0;
+  sumLoopDurationInMicroSeconds = 0;
+  numberOfLoops = 0;
+  averageOdometryAtLastPrint = currentAverageOdometry;
+  longestRowLagInMilliMeters = 0;
+
   Serial.print(F(",mode:"));
   Serial.print((int) userInputGetState());
   Serial.print(F(",state:"));

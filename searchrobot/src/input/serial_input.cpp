@@ -2,6 +2,7 @@
 #include "user_input.h"
 #include "../servo/servos.h"
 #include "../utils/debug.h"
+#include "../navigation/navigation.h"
 
 #define SERIAL_INPUT_LINE_LENGTH 24
 
@@ -16,6 +17,7 @@ static uint8_t lineLength = 0;
 
 void serialInputPrintHelp(){
   DEBUG_PRINTLN(F("Commands: 'drive' starts navigating, 'stop' stops it (switches off)"));
+  DEBUG_PRINTLN(F("'exit' starts shortest-path exit from the tracked pose while navigating"));
   DEBUG_PRINTLN(F("Servo commands (IDLE mode): <value> for claw, or <1 claw|2 arm> <value>"));
   DEBUG_PRINTLN(F("Value 0..180 = degrees, "), SERVO_MIN_PULSE_MICRO_SECONDS, F(".."), SERVO_MAX_PULSE_MICRO_SECONDS, F(" = pulse in us"));
 }
@@ -39,6 +41,23 @@ static void serialInputApplyStopCommand(){
     DEBUG_PRINTLN(F("Driving was started with the switch, turn the switch off to stop"));
   } else {
     DEBUG_PRINTLN(F("Not driving"));
+  }
+}
+
+static void serialInputApplyExitCommand(const char* text){
+  char extra;
+  if (sscanf(text, "%*7s %c", &extra) == 1){
+    DEBUG_PRINTLN(F("Usage: exit"));
+    return;
+  }
+  if (userInputGetState() != MODE::NAVIGATING){
+    DEBUG_PRINTLN(F("'exit' ignored: start navigation with 'drive' or the switch first"));
+    return;
+  }
+
+  if (!navigationStartExiting()){
+    DEBUG_PRINTLN(F("'exit' failed: no open passage from the tracked pose"));
+    return;
   }
 }
 
@@ -98,6 +117,10 @@ void doSerialInputRoutine(){
       }
       if (strcasecmp(word, "stop") == 0){
         serialInputApplyStopCommand();
+        continue;
+      }
+      if (strcasecmp(word, "exit") == 0){
+        serialInputApplyExitCommand(line);
         continue;
       }
     }

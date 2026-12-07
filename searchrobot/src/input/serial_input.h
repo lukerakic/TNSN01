@@ -5,6 +5,7 @@
 //
 //   drive     -> start navigating, same as the drive switch (both switches must be off)
 //   stop      -> stop navigating that was started with 'drive'
+//   exit      -> shortest-path exit from the tracked pose (while navigating)
 //
 // Servo test commands, only in MODE::IDLE (not driving or calibrating):
 //

@@ -36,13 +36,15 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 static_assert(APPROACHING_LOST_DISTANCE_MM > APPROACHING_START_DISTANCE_MM);
 
 // GRABBING:
-#define CYLINDERS_TO_COLLECT 3 // GRABBING -> EXITING once this many are picked up
+#define CYLINDERS_TO_COLLECT 3 // GRABBING -> shortest-path exit once this many are picked up
 static uint8_t cylindersPickedUp = 0;
 
 // LOCALIZATION:
 static Coordinate currentCoordinate = START_CELL_COORDINATE;
 static DIRECTIONS currentHeading = DIRECTIONS::WEST;
 static uint8_t routeIndex = 0;
+static bool isExiting = false;
+static bool isFirstExitFeature = false;
 
 static float averageOdmetryAtLastCapture = 0.0f;
 
@@ -72,8 +74,12 @@ static unsigned long stateEntryTimeInMilliSeconds = 0;
 static const __FlashStringHelper *stopReason = nullptr;
 static LINE_FEATURE lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
 
-static void navigationTransitionToState(STATE state)
-{
+static void navigationSetExitMode(bool enabled){
+  isExiting = enabled;
+  isFirstExitFeature = enabled;
+}
+
+static void navigationTransitionToState(STATE state){
   stateSetState(state);
   stateEntryTimeInMilliSeconds = millis();
 
@@ -115,11 +121,6 @@ static void navigationTransitionToState(STATE state)
     servosStartGrabAndLift();
     break;
 
-  case STATE::EXITING:
-    linesensorDisarmDetector();
-    DEBUG_PRINTLN(F("event:exiting,cylinders:"), cylindersPickedUp);
-    break;
-
   case STATE::STOPPED:
     if (stopReason == nullptr)
       stopReason = F("no reason");
@@ -140,6 +141,8 @@ static void navigationTransitionToState(STATE state)
   default:
     break;
   }
+
+  if (state == STATE::STOPPED) navigationSetExitMode(false);
 }
 
 void navigationStart()
@@ -147,6 +150,7 @@ void navigationStart()
   currentCoordinate = START_CELL_COORDINATE;
   currentHeading = DIRECTIONS::WEST;
   routeIndex = 0;
+  navigationSetExitMode(false);
   averageOdmetryAtLastCapture = driveGetAverageOdemetry();
 
   currentAngleOffsetFromAnchorDirection = 0.0f;
@@ -163,6 +167,31 @@ void navigationStart()
   linesensorStart();
 
   navigationTransitionToState(STATE::FOLLOWING);
+}
+
+bool navigationStartExiting() {
+  if (currentCoordinate.row >= MAZE_ROWS || currentCoordinate.col >= MAZE_COLS) return false;
+  switch (currentHeading) {
+    case DIRECTIONS::NORTH:
+    case DIRECTIONS::EAST:
+    case DIRECTIONS::SOUTH:
+    case DIRECTIONS::WEST:
+      break;
+    default:
+      return false;
+  }
+  if (neighborIndex(currentCoordinate, currentHeading) == CELL_WALL) return false;
+
+  averageOdmetryAtLastCapture = driveGetAverageOdemetry();
+  stopReason = nullptr;
+  navigationSetExitMode(true);
+  ultrasonicSetEnabled(false);
+  navigationTransitionToState(STATE::FOLLOWING);
+  DEBUG_PRINTLN(F("event:exiting,cylinders:"), cylindersPickedUp,
+                F(",row:"), currentCoordinate.row,
+                F(",col:"), currentCoordinate.col,
+                F(",heading:"), directionToString(currentHeading));
+  return true;
 }
 
 static void navigationFollowLineAtSpeed(float speed)
@@ -192,7 +221,7 @@ static bool navigationObjectIsWithin(float distanceMilliMeter)
 
 static void doFollowingRoutine()
 {
-  if (navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM))
+  if (!isExiting && navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM))
   {
     navigationTransitionToState(STATE::APPROACHING);
     return;
@@ -373,10 +402,83 @@ static void planActionsFromFeatureWithStrategyMap(LINE_FEATURE feature)
   plannedTurnAction = desiredTurnFromExplorationRoute;
 }
 
-void planActionsFromFeature(LINE_FEATURE feature)
+static bool exitPathMatchesFeature(LINE_FEATURE feature){
+  DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();
+  TURN_ACTION desiredTurn = relativeTurn(currentHeading, desiredDirection);
+  return neighborIndex(currentCoordinate, desiredDirection) != CELL_WALL &&
+         lineFeatureAllowsTurnAction(feature, desiredTurn);
+}
+
+static bool featureMatchesPlannedActionAtCurrentCell(LINE_FEATURE feature)
 {
-  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP)
+  if (isExiting)
+    return exitPathMatchesFeature(feature);
+
+  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::ROUTE)
   {
+    return routeIndex < ROUTE_FOR_STRATEGY_ROUTE_LEN &&
+           lineFeatureAllowsTurnAction(feature, ROUTE_FOR_STRATEGY_ROUTE[routeIndex]);
+  }
+
+  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::RANDOM)
+  {
+    return lineFeatureAllowsTurnAction(feature, TURN_ACTION::STRAIGHT) ||
+           lineFeatureAllowsTurnAction(feature, TURN_ACTION::LEFT) ||
+           lineFeatureAllowsTurnAction(feature, TURN_ACTION::RIGHT) ||
+           lineFeatureAllowsTurnAction(feature, TURN_ACTION::AROUND);
+  }
+
+  return false;
+}
+
+static bool updateCurrentCoordinateFromTravel(LINE_FEATURE feature){
+  float distanceTravelled = driveGetAverageOdemetry() - averageOdmetryAtLastCapture;
+  int cellsMoved = round(distanceTravelled / DISTANCE_BETWEEN_CELL_CENTERS);
+  Coordinate startCoordinate = currentCoordinate;
+  if (cellsMoved < 0 || (cellsMoved == 0 && !isFirstExitFeature)) {
+    stopReason = F("no cell movement detected");
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return false;
+  }
+
+  for (int i = 0; i < cellsMoved; i++) {
+    if (neighborIndex(currentCoordinate, currentHeading) < 0) {
+      if (featureMatchesPlannedActionAtCurrentCell(feature)) {
+        DEBUG_PRINTLN(F("event:coordinateCorrected,fromRow:"), startCoordinate.row,
+                      F(",fromCol:"), startCoordinate.col,
+                      F(",distanceMm:"), distanceTravelled,
+                      F(",cells:"), cellsMoved,
+                      F(",row:"), currentCoordinate.row,
+                      F(",col:"), currentCoordinate.col);
+        return true;
+      }
+
+      DEBUG_PRINTLN(F("event:coordinateTrackingFailure,fromRow:"), startCoordinate.row,
+                    F(",fromCol:"), startCoordinate.col,
+                    F(",distanceMm:"), distanceTravelled,
+                    F(",cells:"), cellsMoved);
+      stopReason = F("coordinate tracking reached maze boundary or wall");
+      plannedTurnAction = TURN_ACTION::UNKNOWN;
+      return false;
+    }
+    currentCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
+  }
+  return true;
+}
+
+static void planActionsFromFeatureForExit(LINE_FEATURE feature){
+  if (!exitPathMatchesFeature(feature)) {
+    stopReason = F("shortest exit path is not available at feature");
+    plannedTurnAction = TURN_ACTION::UNKNOWN;
+    return;
+  }
+  plannedTurnAction = relativeTurn(currentHeading, cellAt(currentCoordinate).nextDirToExit());
+}
+
+void planActionsFromFeature(LINE_FEATURE feature){
+  if (isExiting) {
+    planActionsFromFeatureForExit(feature);
+  } else if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
     planActionsFromFeatureWithStrategyMap(feature);
   }
   else if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::RANDOM)
@@ -413,6 +515,22 @@ static void doExamingRoutine()
       navigationTransitionToState(STATE::FOLLOWING);
       return;
     }
+
+    if (isExiting && capturedLineFeature == LINE_FEATURE::LINE_END &&
+        currentCoordinate.row == EXIT_CELL_COORDINATE.row &&
+        currentCoordinate.col == EXIT_CELL_COORDINATE.col &&
+        currentHeading == EXIT_DIRECTION) {
+      stopReason = F("exit reached");
+      navigationTransitionToState(STATE::STOPPED);
+      return;
+    }
+
+    if ((isExiting || NAVIGATION_STRATEGY_CHOICE != NAVIGATION_STRATEGY::MAP) &&
+        !updateCurrentCoordinateFromTravel(capturedLineFeature)) {
+      navigationTransitionToState(STATE::STOPPED);
+      return;
+    }
+    if (isExiting) isFirstExitFeature = false;
 
     planActionsFromFeature(capturedLineFeature);
     averageOdmetryAtLastCapture = driveGetAverageOdemetry();
@@ -557,23 +675,28 @@ static void doGrabbingRoutine()
     return;
 
   // only counted once the whole grab and lift sequence has finished
+  if (isExiting)
+  {
+    navigationTransitionToState(STATE::FOLLOWING);
+    return;
+  }
+
   cylindersPickedUp++;
   ultrasonicSetEnabled(true); // arm is back up on top, look for objects again from scratch
   DEBUG_PRINTLN(F("event:cylinder,count:"), cylindersPickedUp, F(",of:"), CYLINDERS_TO_COLLECT);
 
   if (cylindersPickedUp >= CYLINDERS_TO_COLLECT)
   {
-    navigationTransitionToState(STATE::EXITING);
+    if (!navigationStartExiting())
+    {
+      stopReason = F("cannot start exit from current pose");
+      navigationTransitionToState(STATE::STOPPED);
+    }
   }
   else
   {
     navigationTransitionToState(STATE::FOLLOWING); // keep exploring
   }
-}
-
-static void doExitingRoutine()
-{
-  // placeholder: the drive routine keeps the robot stopped in this state
 }
 
 static void doDefaultRoutine()
@@ -611,10 +734,6 @@ void doNavigationRoutine(STATE state)
 
   case STATE::GRABBING:
     doGrabbingRoutine();
-    break;
-
-  case STATE::EXITING:
-    doExitingRoutine();
     break;
 
   case STATE::STOPPED:

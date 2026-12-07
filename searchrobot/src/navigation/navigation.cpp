@@ -23,7 +23,7 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 
 #define FOLLOWING_SPEED_MM_PER_SECOND 200.0f
 #define EXAMING_SPEED_MM_PER_SECOND 50.0f
-#define TURNING_SPEED_MM_PER_SECOND 100.0f
+#define TURNING_SPEED_MM_PER_SECOND 150.0f
 #define ALIGNING_SPEED_MM_PER_SECOND 50.0f
 
 // APPROACHING: stop as soon as an object is seen, let the robot come to rest, then grab.
@@ -83,67 +83,67 @@ static void navigationTransitionToState(STATE state)
 
   switch (state)
   {
-    case STATE::FOLLOWING:
-      linesensorArmDetector();
-      isBlindTurn = false;
-      break;
-    
-    case STATE::EXAMING:
-      break;
-    
-    case STATE::ALIGNING:
-      targetOdometryWhereAligned = driveGetAverageOdemetry() + ALIGNING_DISTANCE_MM;
-      break;
-    
-    case STATE::TURNING:
-      linesensorDisarmDetector();
-      currentAngleOffsetFromAnchorDirection = 0.0f;
-      lastOdometryForAngleCalculation = driveGetOdometry();
-      turningStartOdometry = lastOdometryForAngleCalculation;
-      turningLastMovementTimeInMilliSeconds = millis();
-      turningLastDebugPrintTimeInMilliSeconds = 0;
-      turningStallReported = false;
-      DEBUG_PRINTLN(F("event:turnStart,action:"), turnActionToString(plannedTurnAction), F(",targetDeg:"), turnActionToAngle(plannedTurnAction), F(",heading:"), directionToString(currentHeading), F(",lastFeature:"), lineFeatureToString(lastCapturedLineFeature));
-      break;
+  case STATE::FOLLOWING:
+    linesensorArmDetector();
+    isBlindTurn = false;
+    break;
 
-    case STATE::APPROACHING:
-      linesensorDisarmDetector();
-      approachingStartAverageOdometry = driveGetAverageOdemetry();
-      approachingLastAverageOdometry = approachingStartAverageOdometry;
-      approachingLastMovementTimeInMilliSeconds = millis();
-      DEBUG_PRINTLN(F("event:objectDetected,mm:"), ultrasonicGetDistanceMilliMeter());
-      break;
+  case STATE::EXAMING:
+    break;
 
-    case STATE::BLIND_TRAVERSAL:
-      linesensorDisarmDetector();
-      blindStartOdometry = driveGetAverageOdemetry();
-      break;
+  case STATE::ALIGNING:
+    targetOdometryWhereAligned = driveGetAverageOdemetry() + ALIGNING_DISTANCE_MM;
+    break;
 
-    case STATE::GRABBING:
-      linesensorDisarmDetector();
-      ultrasonicSetEnabled(false); // the arm goes down in front of the sensor while grabbing
-      servosStartGrabAndLift();
-      break;
+  case STATE::TURNING:
+    linesensorDisarmDetector();
+    currentAngleOffsetFromAnchorDirection = 0.0f;
+    lastOdometryForAngleCalculation = driveGetOdometry();
+    turningStartOdometry = lastOdometryForAngleCalculation;
+    turningLastMovementTimeInMilliSeconds = millis();
+    turningLastDebugPrintTimeInMilliSeconds = 0;
+    turningStallReported = false;
+    DEBUG_PRINTLN(F("event:turnStart,action:"), turnActionToString(plannedTurnAction), F(",targetDeg:"), turnActionToAngle(plannedTurnAction), F(",heading:"), directionToString(currentHeading), F(",lastFeature:"), lineFeatureToString(lastCapturedLineFeature));
+    break;
 
-    case STATE::EXITING:
-      linesensorDisarmDetector();
-      DEBUG_PRINTLN(F("event:exiting,cylinders:"), cylindersPickedUp);
-      break;
+  case STATE::APPROACHING:
+    linesensorDisarmDetector();
+    approachingStartAverageOdometry = driveGetAverageOdemetry();
+    approachingLastAverageOdometry = approachingStartAverageOdometry;
+    approachingLastMovementTimeInMilliSeconds = millis();
+    DEBUG_PRINTLN(F("event:objectDetected,mm:"), ultrasonicGetDistanceMilliMeter());
+    break;
 
-    case STATE::STOPPED:
-      if (stopReason == nullptr)
-        stopReason = F("no reason");
-      DEBUG_PRINT(F("event:stop,reason:"), stopReason, F(",row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col, F(",heading:"), directionToString(currentHeading), F(",index:"), routeIndex, F(",routeDirection:"));
-      if (routeIndex < ROUTE_FOR_STRATEGY_MAP_LEN)
-      {
-        DEBUG_PRINT(directionToString(ROUTE_FOR_STRATEGY_MAP[routeIndex]));
-      }
-      else
-      {
-        DEBUG_PRINT(F("end"));
-      }
-      DEBUG_PRINTLN(F(",feature:"), lineFeatureToString(lastCapturedLineFeature), F(",action:"), turnActionToString(plannedTurnAction));
-      break;
+  case STATE::BLIND_TRAVERSAL:
+    linesensorDisarmDetector();
+    blindStartOdometry = driveGetAverageOdemetry();
+    break;
+
+  case STATE::GRABBING:
+    linesensorDisarmDetector();
+    ultrasonicSetEnabled(false); // the arm goes down in front of the sensor while grabbing
+    servosStartGrabAndLift();
+    break;
+
+  case STATE::EXITING:
+    linesensorDisarmDetector();
+    DEBUG_PRINTLN(F("event:exiting,cylinders:"), cylindersPickedUp);
+    break;
+
+  case STATE::STOPPED:
+    if (stopReason == nullptr)
+      stopReason = F("no reason");
+    DEBUG_PRINT(F("event:stop,reason:"), stopReason, F(",row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col, F(",heading:"), directionToString(currentHeading), F(",index:"), routeIndex, F(",routeDirection:"));
+    if (routeIndex < ROUTE_FOR_STRATEGY_MAP_LEN)
+    {
+      DEBUG_PRINT(directionToString(ROUTE_FOR_STRATEGY_MAP[routeIndex]));
+    }
+    else
+    {
+      DEBUG_PRINT(F("end"));
+    }
+    DEBUG_PRINTLN(F(",feature:"), lineFeatureToString(lastCapturedLineFeature), F(",action:"), turnActionToString(plannedTurnAction));
+    break;
 
   case STATE::RECOVERING:
   case STATE::UNKNOWN:
@@ -165,10 +165,8 @@ void navigationStart()
 
   targetOdometryWhereAligned = driveGetAverageOdemetry();
 
-  // 🚧🟢 === NEW BLIND LOGIC START === 🟢🚧
   blindStartOdometry = 0.0f;
   isBlindTurn = false;
-  // 🚧🔴 === NEW BLIND LOGIC END === 🔴🚧
 
   stopReason = nullptr;
   lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;

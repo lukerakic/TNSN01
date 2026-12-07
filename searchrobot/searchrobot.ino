@@ -9,7 +9,7 @@
 #include "src/utils/state.h"
 #include "src/utils/debug.h"
 
-void setup() { 
+void setup() {
   Serial.begin(9600);
   DEBUG_PRINTLN(F("Doing setup!"));
 

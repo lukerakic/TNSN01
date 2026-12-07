@@ -27,7 +27,7 @@ A student team's autonomous search-and-rescue robot for a 7x7 line maze. Arduino
 - Encoders: channel A only, RISING, `INPUT_PULLUP`; left pin 3, right pin 7. Direction comes from the commanded direction. 960 counts per rev, wheel 65 mm (≈ 0.21 mm per tick).
 - Line sensor: Pololu QTR-8A, 6 of 8 sensors on A5..A0. `sensorValues[0]` = A5 = rightmost. `readLineBlack` gives 0..5000, center 2500.
 - Ultrasonic SRF05: TRIG 4, ECHO 2. Servos (FS5106B): claw 10, arm 9.
-- Input: three-position lever, pin 8 = navigate, pin 12 = calibrate, middle = idle (polled). Serial commands too (`serial_input.h`): `drive` / `stop`, `exit <row> <col> <N|E|S|W>` while navigating, servo angles in IDLE.
+- Input: three-position lever, pin 8 = navigate, pin 12 = calibrate, middle = idle (polled). Serial commands too (`serial_input.h`): `drive` / `stop`, `exit` to start the shortest exit route from the tracked pose while navigating, servo angles in IDLE.
 - Measured: feedforward deadband 12 PWM, slope 0.655 PWM per mm/s (linear 40-160 PWM); v_max ≈ 390 mm/s at 255. Left wheel needs ~25 PWM to start, right ~15.
 - Known issues (TODO 6): encoder noise at high motor current (stopgap: 150 µs glitch filter in the ISRs; odometry trusted up to ~160 PWM), and the line sensor reads darker under motor load (thresholds raised to 850/750).
 - Geometry (`navigation.cpp`): axle length `AXEL_LENGTH_MM` 178 mm, sensor-to-axle `SENSOR_TO_AXEL_LENGTH_MM` 62 mm, so the aligning distance is ≈ 40 mm.

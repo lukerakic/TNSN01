@@ -1,7 +1,7 @@
 #pragma once
 #include <Arduino.h>
 
-#define DEBUG_TELEMETRY true
+#define DEBUG_TELEMETRY false
 #define DEBUG_MESSAGES true
 
 #define TELEMETRY_PROFILE_DRIVE 0

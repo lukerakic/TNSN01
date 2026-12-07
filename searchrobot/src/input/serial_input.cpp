@@ -2,6 +2,7 @@
 #include "user_input.h"
 #include "../servo/servos.h"
 #include "../utils/debug.h"
+#include "../navigation/navigation.h"
 
 #define SERIAL_INPUT_LINE_LENGTH 24
 
@@ -16,6 +17,7 @@ static uint8_t lineLength = 0;
 
 void serialInputPrintHelp(){
   DEBUG_PRINTLN(F("Commands: 'drive' starts navigating, 'stop' stops it (switches off)"));
+  DEBUG_PRINTLN(F("'exit' starts shortest-path exit from the tracked pose while navigating"));
   DEBUG_PRINTLN(F("Servo commands (IDLE mode): <value> for claw, or <1 claw|2 arm> <value>"));
   DEBUG_PRINTLN(F("Value 0..180 = degrees, "), SERVO_MIN_PULSE_MICRO_SECONDS, F(".."), SERVO_MAX_PULSE_MICRO_SECONDS, F(" = pulse in us"));
 }
@@ -43,99 +45,20 @@ static void serialInputApplyStopCommand(){
 }
 
 static void serialInputApplyExitCommand(const char* text){
-  long row = 0;
-  long col = 0;
-  char headingText[8];
   char extra;
-  int count = sscanf(text, "%*7s %ld %ld %7s %c", &row, &col, headingText, &extra);
-  if (count != 3){
-    Serial.println(F("Usage: exit <row> <col> <N|E|S|W> (0-based coordinates)"));
+  if (sscanf(text, "%*7s %c", &extra) == 1){
+    DEBUG_PRINTLN(F("Usage: exit"));
     return;
   }
   if (userInputGetState() != MODE::NAVIGATING){
-    Serial.println(F("'exit' ignored: start navigation with 'drive' or the switch first"));
-    return;
-  }
-  if (row < 0 || row >= MAZE_ROWS || col < 0 || col >= MAZE_COLS){
-    Serial.print(F("Coordinates must be within rows 0.."));
-    Serial.print(MAZE_ROWS - 1);
-    Serial.print(F(" and columns 0.."));
-    Serial.println(MAZE_COLS - 1);
-    return;
-  }
-  DIRECTIONS heading;
-  if (strcasecmp(headingText, "N") == 0 || strcasecmp(headingText, "NORTH") == 0){
-    heading = DIRECTIONS::NORTH;
-  } else if (strcasecmp(headingText, "E") == 0 || strcasecmp(headingText, "EAST") == 0){
-    heading = DIRECTIONS::EAST;
-  } else if (strcasecmp(headingText, "S") == 0 || strcasecmp(headingText, "SOUTH") == 0){
-    heading = DIRECTIONS::SOUTH;
-  } else if (strcasecmp(headingText, "W") == 0 || strcasecmp(headingText, "WEST") == 0){
-    heading = DIRECTIONS::WEST;
-  } else {
-    Serial.println(F("Heading must be N, E, S, or W"));
+    DEBUG_PRINTLN(F("'exit' ignored: start navigation with 'drive' or the switch first"));
     return;
   }
 
-  if (!navigationStartExiting((uint8_t)row, (uint8_t)col, heading)){
-    Serial.println(F("No open passage from the supplied cell in that heading"));
+  if (!navigationStartExiting()){
+    DEBUG_PRINTLN(F("'exit' failed: no open passage from the tracked pose"));
     return;
   }
-
-  Serial.print(F("Exiting from row="));
-  Serial.print(row);
-  Serial.print(F(" col="));
-  Serial.print(col);
-  Serial.print(F(" heading="));
-  Serial.println(headingText);
-}
-
-static void serialInputApplyExitCommand(const char* text){
-  long row = 0;
-  long col = 0;
-  char headingText[8];
-  char extra;
-  int count = sscanf(text, "%*7s %ld %ld %7s %c", &row, &col, headingText, &extra);
-  if (count != 3){
-    Serial.println(F("Usage: exit <row> <col> <N|E|S|W> (0-based coordinates)"));
-    return;
-  }
-  if (userInputGetState() != MODE::NAVIGATING){
-    Serial.println(F("'exit' ignored: start navigation with 'drive' or the switch first"));
-    return;
-  }
-  if (row < 0 || row >= MAZE_ROWS || col < 0 || col >= MAZE_COLS){
-    Serial.print(F("Coordinates must be within rows 0.."));
-    Serial.print(MAZE_ROWS - 1);
-    Serial.print(F(" and columns 0.."));
-    Serial.println(MAZE_COLS - 1);
-    return;
-  }
-  DIRECTIONS heading;
-  if (strcasecmp(headingText, "N") == 0 || strcasecmp(headingText, "NORTH") == 0){
-    heading = DIRECTIONS::NORTH;
-  } else if (strcasecmp(headingText, "E") == 0 || strcasecmp(headingText, "EAST") == 0){
-    heading = DIRECTIONS::EAST;
-  } else if (strcasecmp(headingText, "S") == 0 || strcasecmp(headingText, "SOUTH") == 0){
-    heading = DIRECTIONS::SOUTH;
-  } else if (strcasecmp(headingText, "W") == 0 || strcasecmp(headingText, "WEST") == 0){
-    heading = DIRECTIONS::WEST;
-  } else {
-    Serial.println(F("Heading must be N, E, S, or W"));
-    return;
-  }
-
-  if (!navigationStartExiting((uint8_t)row, (uint8_t)col, heading)){
-    Serial.println(F("No open passage from the supplied cell in that heading"));
-    return;
-  }
-
-  Serial.print(F("Exiting from row="));
-  Serial.print(row);
-  Serial.print(F(" col="));
-  Serial.print(col);
-  Serial.print(F(" heading="));
-  Serial.println(headingText);
 }
 
 static void serialInputApplyCommand(char* text){

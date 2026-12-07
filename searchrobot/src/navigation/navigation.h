@@ -6,8 +6,8 @@
 
 void navigationStart();
 
-// Start shortest-path exit navigation from a 0-based maze coordinate and heading.
-bool navigationStartExiting(uint8_t row, uint8_t col, DIRECTIONS heading);
+// Start shortest-path exit navigation from the currently tracked coordinate and heading.
+bool navigationStartExiting();
 
 // Stop and run the servo grab and lift sequence, then go to STOPPED.
 void navigationStartGrabbing();

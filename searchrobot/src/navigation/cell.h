@@ -2,6 +2,8 @@
 #include <stdint.h>
 #include <Arduino.h>
 
+// Map directions, relative to cell (0,0) in the top left corner:
+// NORTH = lower row, SOUTH = higher row, WEST = lower col, EAST = higher col.
 enum class DIRECTIONS : uint8_t{
     NORTH,
     EAST,

@@ -86,6 +86,6 @@ How they fit together:
 ## Testing and debugging
 
 - Telemetry: `src/utils/debug.h` (`DEBUG_TELEMETRY`, `TELEMETRY_PROFILE`, interval 500 ms), `label:value` lines starting with `t:`. Common: loopAvgUs, loopMaxUs, mmPerLoop, rowLagMaxMm, mode, state. Drive profile: ticks, dist, tgt, act, pwm, int.
-- Events (`DEBUG_MESSAGES`): `stop` (on STOPPED: reason, cell, heading, index, route direction, feature, action), `capture` (detector overflow: feature and the evidence rows), `turnStart`, `turning` (every 250 ms), `turnStall`, `objectDetected`, `approachDone`, `cylinder`, `exiting`. Example: `event:stop,reason:end of route,row:6,col:3,heading:WEST,index:5,routeDirection:EAST,feature:LINE_END,action:UNKNOWN`.
+- Events (`DEBUG_MESSAGES`): `stop` (on STOPPED: reason, cell, heading, index, next turn in the route, feature, action), `capture` (detector overflow: feature and the evidence rows), `turnStart`, `turning` (every 250 ms), `turnStall`, `objectDetected`, `approachDone`, `cylinder`, `exiting`. Example: `event:stop,reason:end of route,row:6,col:3,heading:WEST,index:5,routeTurn:LEFT,feature:LINE_END,action:UNKNOWN`.
 - Motor curve: `src/utils/encoder_test.h` (`ENCODER_TEST`). Not included by `searchrobot.ino`; to run it, include it and call `encoderTestHandleLoop()` in `loop()`. Check odometry against a tape measure.
 - Test logs (`*.txt`) are git-ignored.

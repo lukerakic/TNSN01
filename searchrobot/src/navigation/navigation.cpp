@@ -134,10 +134,10 @@ static void navigationTransitionToState(STATE state){
   case STATE::STOPPED:
     if (stopReason == nullptr)
       stopReason = F("no reason");
-    DEBUG_PRINT(F("event:stop,reason:"), stopReason, F(",row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col, F(",heading:"), directionToString(currentHeading), F(",index:"), routeIndex, F(",routeDirection:"));
-    if (routeIndex < ROUTE_FOR_STRATEGY_MAP_LEN)
+    DEBUG_PRINT(F("event:stop,reason:"), stopReason, F(",row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col, F(",heading:"), directionToString(currentHeading), F(",index:"), routeIndex, F(",routeTurn:"));
+    if (routeIndex < ROUTE_FOR_STRATEGY_ROUTE_LEN)
     {
-      DEBUG_PRINT(directionToString(ROUTE_FOR_STRATEGY_MAP[routeIndex]));
+      DEBUG_PRINT(turnActionToString(ROUTE_FOR_STRATEGY_ROUTE[routeIndex]));
     }
     else
     {
@@ -256,13 +256,6 @@ static void doFollowingRoutine()
   }
 
   navigationFollowLineAtSpeed(FOLLOWING_SPEED_MM_PER_SECOND);
-}
-
-TURN_ACTION getDesiredTurnFromExplorationRoute()
-{
-  DIRECTIONS desiredDirection = ROUTE_FOR_STRATEGY_MAP[routeIndex];
-  TURN_ACTION desiredTurnAction = relativeTurn(currentHeading, desiredDirection);
-  return desiredTurnAction;
 }
 
 static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAction)

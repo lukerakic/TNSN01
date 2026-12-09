@@ -25,7 +25,7 @@ A student team's autonomous search-and-rescue robot for a 7x7 line maze. Arduino
 - Leonardo: 2560 B RAM, interrupt pins 0, 1, 2, 3, 7. The Servo library takes Timer1, so no motor PWM on 9 or 10.
 - Motors: 2x DFRobot FIT0458 (120:1) via MDD3A. Pins: right fwd 6, right back 5, left fwd 13, left back 11 (see `drive.h`).
 - Encoders: channel A only, RISING, `INPUT_PULLUP`; left pin 3, right pin 7. Direction comes from the commanded direction. 960 counts per rev, wheel 65 mm (≈ 0.21 mm per tick).
-- Line sensor: Pololu QTR-8A, 6 of 8 sensors on A5..A0. `sensorValues[0]` = A5 = rightmost. `readLineBlack` gives 0..5000, center 2500.
+- Line sensor: Pololu QTR-8A, 6 of 8 sensors on A5..A0. `sensorValues[0]` = A5 = rightmost. Read by our own code in `linesensor.cpp` with the same math as the Pololu QTRSensors library (no longer used): `linesensorReadLineBlack` gives 0..5000, center 2500.
 - Ultrasonic SRF05: TRIG 4, ECHO 2. Servos (FS5106B): claw 10, arm 9.
 - Input: three-position lever, pin 8 = navigate, pin 12 = calibrate, middle = idle (polled). Serial commands too (`serial_input.h`): `drive` / `stop`, `exit` to start the shortest exit route from the tracked pose while navigating, servo angles in IDLE. `SERIAL_INPUT_ENABLED` false compiles the module out (~2.6 KB flash); can be false for runs without USB.
 - Measured: feedforward deadband 12 PWM, slope 0.655 PWM per mm/s (linear 40-160 PWM); v_max ≈ 390 mm/s at 255. Left wheel needs ~25 PWM to start, right ~15.
@@ -42,7 +42,7 @@ A student team's autonomous search-and-rescue robot for a 7x7 line maze. Arduino
 
 Modules (`searchrobot/src/`):
 - `drive`: motors, encoders, odometry, per-wheel speed loop. Takes target speeds in mm/s.
-- `sensor/linesensor`: QTR reading, line error and steering signal, evidence rows, junction detector.
+- `sensor/linesensor`: QTR-8A reading and calibration, line error and steering signal, evidence rows, junction detector.
 - `sensor/ultrasonic`: non-blocking distance to whatever is in front (SRF05, averaged), and an obstacle flag with stop/release hysteresis.
 - `servo`: claw and arm servos, and a non-blocking grab-and-lift sequence for picking up a cylinder.
 - `navigation`: the orchestrator. State machine, pose, map and strategy; decides what the other modules should do.

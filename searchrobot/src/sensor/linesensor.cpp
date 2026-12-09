@@ -3,7 +3,6 @@
 #include "linesensorevidencerow.h"
 #include "../utils/ringbuffer.h"
 #include "../drive/drive.h"
-#include <QTRSensors.h>
 #include "../utils/debug.h"
 
 #define BUFFER_SIZE 64
@@ -38,7 +37,22 @@ static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {1023, 1023, 1023, 1023, 1
 #error "TERRAIN must be 1 or 2"
 #endif
 
-static QTRSensors qtr;
+static const uint8_t SENSOR_PINS[SENSOR_COUNT] = {A5, A4, A3, A2, A1, A0};
+
+// Reading and calibration do the same math as the Pololu QTRSensors library
+// (analog sensors, QTRReadMode::On, no emitter pin), which this code replaces.
+#define SAMPLES_PER_SENSOR 4
+#define ANALOG_MAX_VALUE 1023
+#define CALIBRATED_MAX_VALUE 1000
+#define CALIBRATION_READS_PER_CALL 10
+#define LINE_SEEN_ABOVE 200 // a calibrated value above this means the line is under that sensor
+#define NOISE_BELOW 50      // calibrated values up to this are left out of the position average
+#define POSITION_MAX ((SENSOR_COUNT - 1) * 1000)
+static_assert(SAMPLES_PER_SENSOR * ANALOG_MAX_VALUE <= UINT16_MAX, "raw sample sum must fit in uint16_t");
+
+static uint16_t calibrationMinimum[SENSOR_COUNT];
+static uint16_t calibrationMaximum[SENSOR_COUNT];
+static uint16_t lastSeenPosition = 0;
 static uint16_t sensorValues[SENSOR_COUNT];
 static uint16_t position = 0;
 
@@ -54,11 +68,6 @@ static uint8_t rowsSinceFeatureStart = 0;
 
 static LINE_FEATURE capturedLineFeature = LINE_FEATURE::UNKNOWN;
 static DETECTOR_PHASE detectorPhase = DETECTOR_PHASE::OFF;
-
-void linesensorInit() {
-  qtr.setTypeAnalog();
-  qtr.setSensorPins((const uint8_t[]){A5, A4, A3, A2, A1, A0}, SENSOR_COUNT);
-}
 
 static void linesensorResetDetection(){
   buffer.clear();
@@ -77,32 +86,85 @@ void linesensorStart(){
   derivativeError = 0;
 }
 
-// The library only allocates its min/max arrays inside calibrate().
-// Writing to them before that goes through null pointers.
-static bool linesensorEnsureCalibrationAllocated(){
-  if (!qtr.calibrationOn.initialized) qtr.calibrate();
-  return qtr.calibrationOn.initialized;
+// Same math as QTRSensors::readPrivate (analog): rounded average of SAMPLES_PER_SENSOR readings.
+static void linesensorReadRaw(uint16_t* values){
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++) values[i] = 0;
+  for (uint8_t sample = 0; sample < SAMPLES_PER_SENSOR; sample++){
+    for (uint8_t i = 0; i < SENSOR_COUNT; i++) values[i] += analogRead(SENSOR_PINS[i]);
+  }
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+    values[i] = (values[i] + SAMPLES_PER_SENSOR / 2) / SAMPLES_PER_SENSOR;
+  }
+}
+
+// Same math as QTRSensors::readCalibrated: 0 at the calibrated minimum, CALIBRATED_MAX_VALUE at the maximum.
+static void linesensorReadCalibrated(uint16_t* values){
+  linesensorReadRaw(values);
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+    uint16_t denominator = calibrationMaximum[i] - calibrationMinimum[i];
+    int16_t value = 0;
+    if (denominator != 0){
+      value = (((int32_t)values[i]) - calibrationMinimum[i]) * CALIBRATED_MAX_VALUE / denominator;
+    }
+    if (value < 0) value = 0;
+    else if (value > CALIBRATED_MAX_VALUE) value = CALIBRATED_MAX_VALUE;
+    values[i] = value;
+  }
+}
+
+// Same math as QTRSensors::readLinePrivate for a black line: weighted average, 0..POSITION_MAX.
+// When no sensor sees the line, returns the edge on the side where it was last seen.
+static uint16_t linesensorReadLineBlack(uint16_t* values){
+  linesensorReadCalibrated(values);
+  bool isLineSeen = false;
+  uint32_t weightedSum = 0;
+  uint16_t sum = 0;
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+    uint16_t value = values[i];
+    if (value > LINE_SEEN_ABOVE) isLineSeen = true;
+    if (value > NOISE_BELOW){
+      weightedSum += (uint32_t)value * (i * 1000);
+      sum += value;
+    }
+  }
+  if (!isLineSeen) return (lastSeenPosition < POSITION_MAX / 2) ? 0 : POSITION_MAX;
+  lastSeenPosition = weightedSum / sum;
+  return lastSeenPosition;
 }
 
 void linesensorLoadCalibration(){
-  if (!linesensorEnsureCalibrationAllocated()){
-    DEBUG_PRINTLN(F("ERROR: could not allocate calibration arrays"));
-    return;
-  }
   for (uint8_t i = 0; i < SENSOR_COUNT; i++){
-    qtr.calibrationOn.minimum[i] = CALIBRATION_MIN[i];
-    qtr.calibrationOn.maximum[i] = CALIBRATION_MAX[i];
+    calibrationMinimum[i] = CALIBRATION_MIN[i];
+    calibrationMaximum[i] = CALIBRATION_MAX[i];
   }
   DEBUG_PRINTLN(F("Loaded saved calibration for terrain "), F(TERRAIN_NAME));
 }
 
 void linesensorStartCalibration(){
-  // Clear the loaded values so the sweep starts from scratch.
-  if (linesensorEnsureCalibrationAllocated()) qtr.resetCalibration();
+  // Clear the loaded values so the sweep starts from scratch (as QTRSensors::resetCalibration).
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+    calibrationMaximum[i] = 0;
+    calibrationMinimum[i] = ANALOG_MAX_VALUE;
+  }
 }
 
+// Same math as QTRSensors::calibrateOnOrOff: a limit only moves when all
+// CALIBRATION_READS_PER_CALL readings in this call were past it, so single noisy readings are ignored.
 void linesensorCalibrate() {
-  qtr.calibrate();
+  uint16_t values[SENSOR_COUNT];
+  uint16_t highestThisCall[SENSOR_COUNT];
+  uint16_t lowestThisCall[SENSOR_COUNT];
+  for (uint8_t read = 0; read < CALIBRATION_READS_PER_CALL; read++){
+    linesensorReadRaw(values);
+    for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+      if (read == 0 || values[i] > highestThisCall[i]) highestThisCall[i] = values[i];
+      if (read == 0 || values[i] < lowestThisCall[i]) lowestThisCall[i] = values[i];
+    }
+  }
+  for (uint8_t i = 0; i < SENSOR_COUNT; i++){
+    if (lowestThisCall[i] > calibrationMaximum[i]) calibrationMaximum[i] = lowestThisCall[i];
+    if (highestThisCall[i] < calibrationMinimum[i]) calibrationMinimum[i] = highestThisCall[i];
+  }
 }
 
 static void linesensorPrintArray(const __FlashStringHelper* name, const uint16_t* values){
@@ -115,13 +177,9 @@ static void linesensorPrintArray(const __FlashStringHelper* name, const uint16_t
 }
 
 void linesensorPrintCalibration(){
-  if (!qtr.calibrationOn.initialized){
-    DEBUG_PRINTLN(F("No calibration data"));
-    return;
-  }
   // Same format as the arrays at the top of this file, ready to paste.
-  linesensorPrintArray(F("CALIBRATION_MIN"), qtr.calibrationOn.minimum);
-  linesensorPrintArray(F("CALIBRATION_MAX"), qtr.calibrationOn.maximum);
+  linesensorPrintArray(F("CALIBRATION_MIN"), calibrationMinimum);
+  linesensorPrintArray(F("CALIBRATION_MAX"), calibrationMaximum);
 }
 
 static void printRingBufferRows(){
@@ -134,7 +192,7 @@ static void printRingBufferRows(){
 }
 
 static void linesensorUpdatePosition(){
-  position = qtr.readLineBlack(sensorValues);
+  position = linesensorReadLineBlack(sensorValues);
 }
 
 static void linesensorUpdateDerivateError(float deltaAverageOdometry){

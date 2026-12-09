@@ -32,8 +32,6 @@ enum class DETECTOR_PHASE{
     CAPTURED,
 };
 
-void linesensorInit();
-
 // Load the hardcoded calibration selected by TERRAIN in linesensor.cpp.
 void linesensorLoadCalibration();
 

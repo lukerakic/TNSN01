@@ -13,7 +13,6 @@ void setup() {
   Serial.begin(9600);
   DEBUG_PRINTLN(F("Doing setup!"));
 
-  linesensorInit();
   linesensorLoadCalibration();
 
   ultrasonicInit();

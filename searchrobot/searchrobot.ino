@@ -9,7 +9,8 @@
 #include "src/utils/state.h"
 #include "src/utils/debug.h"
 
-void setup() {
+void setup()
+{
   Serial.begin(9600);
   DEBUG_PRINTLN(F("Doing setup!"));
 
@@ -26,7 +27,8 @@ void setup() {
   serialInputPrintHelp();
 }
 
-void doMainRoutine(MODE inputState){
+void doMainRoutine(MODE inputState)
+{
   switch (inputState)
   {
   case MODE::CALIBRATING:
@@ -38,40 +40,43 @@ void doMainRoutine(MODE inputState){
     break;
   case MODE::NAVIGATING:
   {
-    STATE currentStateCopy = stateGetState();  
+    STATE currentStateCopy = stateGetState();
     doLineSensorRoutine();
     doNavigationRoutine(currentStateCopy);
     doDriveRoutine(currentStateCopy);
   }
-    break;
-  
+  break;
+
   default:
     driveStop();
     break;
   }
 }
 
-void loop() {
+void loop()
+{
   unsigned long loopStartTimeInMicroSeconds = micros();
   userInputUpdateStatus();
   static MODE lastInputState = MODE::IDLE;
   MODE currentInputState = userInputGetState();
-  if(currentInputState == MODE::NAVIGATING && lastInputState != currentInputState) navigationStart();
-  if(currentInputState == MODE::CALIBRATING && lastInputState != MODE::CALIBRATING) linesensorStartCalibration();
-  if(lastInputState == MODE::CALIBRATING && currentInputState != MODE::CALIBRATING) {
+  if (currentInputState == MODE::NAVIGATING && lastInputState != currentInputState)
+    navigationStart();
+  if (currentInputState == MODE::CALIBRATING && lastInputState != MODE::CALIBRATING)
+    linesensorStartCalibration();
+  if (lastInputState == MODE::CALIBRATING && currentInputState != MODE::CALIBRATING)
+  {
     DEBUG_PRINTLN(F("Calibration done, paste into linesensor.cpp:"));
     linesensorPrintCalibration();
     linesensorLoadCalibration(); // the sweep is only printed, driving uses the saved values
   }
   lastInputState = currentInputState;
   doUltrasonicRoutine();
-  doSerialInputRoutine();
+  // doSerialInputRoutine();
   doMainRoutine(currentInputState);
 
-  
-  if (DEBUG_TELEMETRY) {
+  if (DEBUG_TELEMETRY)
+  {
     debugPrintTelemetry();
     debugReportLoopDuration(micros() - loopStartTimeInMicroSeconds);
   }
 }
-

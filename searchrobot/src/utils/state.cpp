@@ -10,18 +10,18 @@ void stateSetState(STATE newState){
     state = newState;
 }
 
-const char* stateToString(STATE state) {
+const __FlashStringHelper* stateToString(STATE state) {
     switch (state) {
-        case STATE::FOLLOWING:   return "FOLLOWING";
-        case STATE::EXAMING:     return "EXAMING";
-        case STATE::ALIGNING:        return "ALIGNING";
-        case STATE::TURNING:         return "TURNING";
-        case STATE::BLIND_TRAVERSAL: return "BLIND_TRAVERSAL";
-        case STATE::RECOVERING:      return "RECOVERING";
-        case STATE::APPROACHING: return "APPROACHING";
-        case STATE::GRABBING:    return "GRABBING";
-        case STATE::STOPPED:     return "STOPPED";
-        case STATE::UNKNOWN:     return "UNKNOWN";
+        case STATE::FOLLOWING:   return F("FOLLOWING");
+        case STATE::EXAMING:     return F("EXAMING");
+        case STATE::ALIGNING:        return F("ALIGNING");
+        case STATE::TURNING:         return F("TURNING");
+        case STATE::BLIND_TRAVERSAL: return F("BLIND_TRAVERSAL");
+        case STATE::RECOVERING:      return F("RECOVERING");
+        case STATE::APPROACHING: return F("APPROACHING");
+        case STATE::GRABBING:    return F("GRABBING");
+        case STATE::STOPPED:     return F("STOPPED");
+        case STATE::UNKNOWN:     return F("UNKNOWN");
     }
-    return "UNKNOWN";
+    return F("UNKNOWN");
 }

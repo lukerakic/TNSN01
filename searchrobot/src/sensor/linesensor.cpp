@@ -165,7 +165,8 @@ LINE_FEATURE linesensorConsumeLineFeature(){
   return result;
 }
 
-const __FlashStringHelper* lineFeatureToString(LINE_FEATURE feature){
+// noinline: otherwise the compiler (LTO) copies the switch into every call site, which costs flash.
+__attribute__((noinline)) const __FlashStringHelper* lineFeatureToString(LINE_FEATURE feature){
   switch (feature)
   {
   case LINE_FEATURE::LINE:       return F("LINE");

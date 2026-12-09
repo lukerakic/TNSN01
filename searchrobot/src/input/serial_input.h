@@ -18,9 +18,6 @@
 // 0..180 is degrees, SERVO_MIN/MAX_PULSE_MICRO_SECONDS is a pulse width in us.
 // Servo commands typed in any other mode are thrown away.
 
-// false compiles the whole module out (both functions below do nothing), which saves
-// flash. The lever still selects the mode and exit mode still starts after the last
-// cylinder; only the typed commands are gone. Can be false for runs without USB.
 #define SERIAL_INPUT_ENABLED true
 
 void serialInputPrintHelp();

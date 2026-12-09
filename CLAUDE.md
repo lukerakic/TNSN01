@@ -81,6 +81,7 @@ How they fit together:
 - Printed strings in `F("...")`.
 - All printing goes through `src/utils/debug.h`: messages with `DEBUG_PRINT(...)` / `DEBUG_PRINTLN(...)` (any number of arguments, on with `DEBUG_MESSAGES`), telemetry in `debug.cpp` (on with `DEBUG_TELEMETRY`). No `Serial.print` in other modules. Both flags false for runs without USB.
 - Events are one line `event:<name>,label:value,...`; enums printed by name (`lineFeatureToString`, `turnActionToString`, `directionToString`).
+- `xToString` helpers return `F()` strings and are defined in a .cpp with `__attribute__((noinline))`: with LTO the compiler otherwise copies the switch into every call site, which costs flash.
 - Robot-frame quantities are positive = left (turn angle, line error, steering, higher row bit). Map headings (DIRECTIONS) are clockwise N, E, S, W; convert only with `leftOf` / `rightOf` / `relativeTurn` / `newHeadingAfterAppliedTurnAction`.
 
 ## Testing and debugging

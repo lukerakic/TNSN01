@@ -10,7 +10,7 @@ void stateSetState(STATE newState){
     state = newState;
 }
 
-const __FlashStringHelper* stateToString(STATE state) {
+__attribute__((noinline)) const __FlashStringHelper* stateToString(STATE state) {
     switch (state) {
         case STATE::FOLLOWING:   return F("FOLLOWING");
         case STATE::EXAMING:     return F("EXAMING");

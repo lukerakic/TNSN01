@@ -50,7 +50,6 @@ inline float turnActionToAngle(TURN_ACTION turnAction){
     }
 }
 
-// Defined in cell.cpp with noinline: otherwise the compiler (LTO) copies the switch into every call site, which costs flash.
 const __FlashStringHelper* turnActionToString(TURN_ACTION turnAction);
 
 const __FlashStringHelper* directionToString(DIRECTIONS direction);

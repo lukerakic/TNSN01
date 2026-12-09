@@ -29,8 +29,6 @@ static const char* serialInputSkipSpaces(const char* text){
   return text;
 }
 
-// If text starts with word (any case, leading spaces allowed) followed by the end or a
-// space, returns the rest of the text after the word. Otherwise returns nullptr.
 static const char* serialInputMatchWord(const char* text, const __FlashStringHelper* word){
   PGM_P wordInFlash = reinterpret_cast<PGM_P>(word);
   size_t wordLength = strlen_P(wordInFlash);
@@ -63,7 +61,6 @@ static void serialInputApplyStopCommand(){
   }
 }
 
-// restAfterWord is the text after 'exit'.
 static void serialInputApplyExitCommand(const char* restAfterWord){
   if (*serialInputSkipSpaces(restAfterWord) != '\0'){
     DEBUG_PRINTLN(F("Usage: exit"));

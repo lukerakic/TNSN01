@@ -39,14 +39,16 @@ static const uint16_t CALIBRATION_MAX[SENSOR_COUNT] = {1023, 1023, 1023, 1023, 1
 
 static const uint8_t SENSOR_PINS[SENSOR_COUNT] = {A5, A4, A3, A2, A1, A0};
 
-// Reading and calibration do the same math as the Pololu QTRSensors library
-// (analog sensors, QTRReadMode::On, no emitter pin), which this code replaces.
+// Same math as Pololu's QTRSensors library (https://github.com/pololu/qtr-sensors-arduino),
+// analog sensors, QTRReadMode::On, no emitter pin: readPrivate, readCalibrated,
+// readLinePrivate and calibrateOnOrOff. Keep it identical; thresholds and the saved
+// calibration values were tuned with the library.
 #define SAMPLES_PER_SENSOR 4
 #define ANALOG_MAX_VALUE 1023
 #define CALIBRATED_MAX_VALUE 1000
 #define CALIBRATION_READS_PER_CALL 10
-#define LINE_SEEN_ABOVE 200 // a calibrated value above this means the line is under that sensor
-#define NOISE_BELOW 50      // calibrated values up to this are left out of the position average
+#define LINE_SEEN_ABOVE 200
+#define NOISE_BELOW 50
 #define POSITION_MAX ((SENSOR_COUNT - 1) * 1000)
 static_assert(SAMPLES_PER_SENSOR * ANALOG_MAX_VALUE <= UINT16_MAX, "raw sample sum must fit in uint16_t");
 
@@ -86,7 +88,6 @@ void linesensorStart(){
   derivativeError = 0;
 }
 
-// Same math as QTRSensors::readPrivate (analog): rounded average of SAMPLES_PER_SENSOR readings.
 static void linesensorReadRaw(uint16_t* values){
   for (uint8_t i = 0; i < SENSOR_COUNT; i++) values[i] = 0;
   for (uint8_t sample = 0; sample < SAMPLES_PER_SENSOR; sample++){
@@ -97,7 +98,6 @@ static void linesensorReadRaw(uint16_t* values){
   }
 }
 
-// Same math as QTRSensors::readCalibrated: 0 at the calibrated minimum, CALIBRATED_MAX_VALUE at the maximum.
 static void linesensorReadCalibrated(uint16_t* values){
   linesensorReadRaw(values);
   for (uint8_t i = 0; i < SENSOR_COUNT; i++){
@@ -112,8 +112,6 @@ static void linesensorReadCalibrated(uint16_t* values){
   }
 }
 
-// Same math as QTRSensors::readLinePrivate for a black line: weighted average, 0..POSITION_MAX.
-// When no sensor sees the line, returns the edge on the side where it was last seen.
 static uint16_t linesensorReadLineBlack(uint16_t* values){
   linesensorReadCalibrated(values);
   bool isLineSeen = false;
@@ -141,15 +139,13 @@ void linesensorLoadCalibration(){
 }
 
 void linesensorStartCalibration(){
-  // Clear the loaded values so the sweep starts from scratch (as QTRSensors::resetCalibration).
+  // Clear the loaded values so the sweep starts from scratch.
   for (uint8_t i = 0; i < SENSOR_COUNT; i++){
     calibrationMaximum[i] = 0;
     calibrationMinimum[i] = ANALOG_MAX_VALUE;
   }
 }
 
-// Same math as QTRSensors::calibrateOnOrOff: a limit only moves when all
-// CALIBRATION_READS_PER_CALL readings in this call were past it, so single noisy readings are ignored.
 void linesensorCalibrate() {
   uint16_t values[SENSOR_COUNT];
   uint16_t highestThisCall[SENSOR_COUNT];
@@ -223,7 +219,6 @@ LINE_FEATURE linesensorConsumeLineFeature(){
   return result;
 }
 
-// noinline: otherwise the compiler (LTO) copies the switch into every call site, which costs flash.
 __attribute__((noinline)) const __FlashStringHelper* lineFeatureToString(LINE_FEATURE feature){
   switch (feature)
   {

@@ -36,6 +36,12 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 #define APPROACHING_MAX_WAIT_MILLI_SECONDS 1500 // grab anyway if it hasn't come to rest by then
 static_assert(APPROACHING_LOST_DISTANCE_MM > APPROACHING_START_DISTANCE_MM);
 
+// Wall check: in a cell with a wall ahead, objects are ignored from this far past the cell
+// center (negative = before the center). The wall is 150 mm past the center, so it comes
+// within APPROACHING_START_DISTANCE_MM around the center. Lower it if the wall still gets
+// picked up, raise it if a cylinder in such a cell gets ignored.
+#define WALL_CHECK_FROM_PAST_CELL_CENTER_MM -50.0f
+
 // GRABBING:
 #define CYLINDERS_TO_COLLECT 3 // GRABBING -> shortest-path exit once this many are picked up
 static uint8_t cylindersPickedUp = 0;
@@ -65,7 +71,7 @@ static bool turningStallReported = false;
 // ALIGNING:
 static float targetOdometryWhereAligned = 0.0f;
 
-//BLIND TRAVERSAL:
+// BLIND TRAVERSAL:
 static float blindStartOdometry = 0.0f;
 static bool isBlindTurn = false;
 
@@ -79,11 +85,13 @@ static unsigned long stateEntryTimeInMilliSeconds = 0;
 static const __FlashStringHelper *stopReason = nullptr;
 static LINE_FEATURE lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
 
-static void navigationSetExitMode(bool enabled){
+static void navigationSetExitMode(bool enabled)
+{
   isExiting = enabled;
 }
 
-static void navigationTransitionToState(STATE state){
+static void navigationTransitionToState(STATE state)
+{
   stateSetState(state);
   stateEntryTimeInMilliSeconds = millis();
 
@@ -152,7 +160,8 @@ static void navigationTransitionToState(STATE state){
     break;
   }
 
-  if (state == STATE::STOPPED) navigationSetExitMode(false);
+  if (state == STATE::STOPPED)
+    navigationSetExitMode(false);
 }
 
 void navigationStart()
@@ -183,19 +192,23 @@ void navigationStart()
   navigationTransitionToState(STATE::FOLLOWING);
 }
 
-bool navigationStartExiting() {
-  if (currentCoordinate.row >= MAZE_ROWS || currentCoordinate.col >= MAZE_COLS) return false;
-  switch (currentHeading) {
-    case DIRECTIONS::NORTH:
-    case DIRECTIONS::EAST:
-    case DIRECTIONS::SOUTH:
-    case DIRECTIONS::WEST:
-      break;
-    default:
-      return false;
+bool navigationStartExiting()
+{
+  if (currentCoordinate.row >= MAZE_ROWS || currentCoordinate.col >= MAZE_COLS)
+    return false;
+  switch (currentHeading)
+  {
+  case DIRECTIONS::NORTH:
+  case DIRECTIONS::EAST:
+  case DIRECTIONS::SOUTH:
+  case DIRECTIONS::WEST:
+    break;
+  default:
+    return false;
   }
   DIRECTIONS exitDirection = cellAt(currentCoordinate).nextDirToExit();
-  if (neighborIndex(currentCoordinate, exitDirection) == CELL_WALL) return false;
+  if (neighborIndex(currentCoordinate, exitDirection) == CELL_WALL)
+    return false;
 
   averageOdmetryAtLastCapture = driveGetAverageOdemetry();
   cellsMovedSinceLastCapture = 0;
@@ -235,9 +248,26 @@ static bool navigationObjectIsWithin(float distanceMilliMeter)
   return ultrasonicIsObjectInRange() && ultrasonicGetDistanceMilliMeter() < distanceMilliMeter;
 }
 
+// True if the map has a wall on the side of the current cell the robot is facing and the
+// robot is far enough into the cell that the ultrasonic sensor can see that wall.
+// Before that point (just after entering the cell), an object ahead is a cylinder.
+static bool navigationIsFacingWallInCurrentCell()
+{
+  if (currentCoordinate.row >= MAZE_ROWS || currentCoordinate.col >= MAZE_COLS)
+    return false;
+  if (!cellAt(currentCoordinate).hasWall(currentHeading))
+    return false;
+
+  // Distance past the center of the current cell: the capture reference is a cell center,
+  // and each counted cell adds one cell length. Runs from -150 (entering) to +150.
+  float distanceSinceLastCapture = driveGetAverageOdemetry() - averageOdmetryAtLastCapture;
+  float positionPastCellCenter = distanceSinceLastCapture - cellsMovedSinceLastCapture * DISTANCE_BETWEEN_CELL_CENTERS;
+  return positionPastCellCenter > WALL_CHECK_FROM_PAST_CELL_CENTER_MM;
+}
+
 static void doFollowingRoutine()
 {
-  if (!isExiting && navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM))
+  if (!isExiting && !navigationIsFacingWallInCurrentCell() && navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM))
   {
     navigationTransitionToState(STATE::APPROACHING);
     return;
@@ -423,15 +453,18 @@ static void planActionsFromFeatureWithStrategyMap(LINE_FEATURE feature)
   routeIndex++;
 }
 
-static bool exitPathMatchesFeature(LINE_FEATURE feature){
+static bool exitPathMatchesFeature(LINE_FEATURE feature)
+{
   DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();
   TURN_ACTION desiredTurn = relativeTurn(currentHeading, desiredDirection);
   return neighborIndex(currentCoordinate, desiredDirection) != CELL_WALL &&
          lineFeatureAllowsTurnAction(feature, desiredTurn);
 }
 
-static void planActionsFromFeatureForExit(LINE_FEATURE feature){
-  if (!exitPathMatchesFeature(feature)) {
+static void planActionsFromFeatureForExit(LINE_FEATURE feature)
+{
+  if (!exitPathMatchesFeature(feature))
+  {
     stopReason = F("shortest exit path is not available at feature");
     plannedTurnAction = TURN_ACTION::UNKNOWN;
     return;
@@ -439,10 +472,14 @@ static void planActionsFromFeatureForExit(LINE_FEATURE feature){
   plannedTurnAction = relativeTurn(currentHeading, cellAt(currentCoordinate).nextDirToExit());
 }
 
-void planActionsFromFeature(LINE_FEATURE feature){
-  if (isExiting) {
+void planActionsFromFeature(LINE_FEATURE feature)
+{
+  if (isExiting)
+  {
     planActionsFromFeatureForExit(feature);
-  } else if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
+  }
+  else if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP)
+  {
     planActionsFromFeatureWithStrategyMap(feature);
   }
   else if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::RANDOM)
@@ -455,15 +492,19 @@ void planActionsFromFeature(LINE_FEATURE feature){
   }
 }
 
-static bool tryHandleBlindCellEntry() {
-  if (isExiting) {
-    if (cellAt(currentCoordinate).lines() != 0) {
+static bool tryHandleBlindCellEntry()
+{
+  if (isExiting)
+  {
+    if (cellAt(currentCoordinate).lines() != 0)
+    {
       DIRECTIONS previousDirection = leftOf(leftOf(currentHeading));
       Coordinate previousCoordinate = neighborCoordinate(currentCoordinate, previousDirection);
       if (previousCoordinate.row < MAZE_ROWS &&
           previousCoordinate.col < MAZE_COLS &&
           neighborIndex(previousCoordinate, currentHeading) >= 0 &&
-          cellAt(previousCoordinate).lines() == 0) {
+          cellAt(previousCoordinate).lines() == 0)
+      {
         Coordinate trackedCoordinate = currentCoordinate;
         currentCoordinate = previousCoordinate;
         DEBUG_PRINTLN(F("event:coordinateCorrected,reason:blindCell,fromRow:"), trackedCoordinate.row,
@@ -472,13 +513,16 @@ static bool tryHandleBlindCellEntry() {
                       F(",col:"), currentCoordinate.col);
       }
 
-      if (cellAt(currentCoordinate).lines() != 0) {
-        if (neighborIndex(currentCoordinate, currentHeading) < 0) {
+      if (cellAt(currentCoordinate).lines() != 0)
+      {
+        if (neighborIndex(currentCoordinate, currentHeading) < 0)
+        {
           return false;
         }
 
         Coordinate nextCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
-        if (cellAt(nextCoordinate).lines() != 0) {
+        if (cellAt(nextCoordinate).lines() != 0)
+        {
           return false;
         }
         currentCoordinate = nextCoordinate;
@@ -486,7 +530,8 @@ static bool tryHandleBlindCellEntry() {
     }
 
     DIRECTIONS desiredDirection = cellAt(currentCoordinate).nextDirToExit();
-    if (neighborIndex(currentCoordinate, desiredDirection) == CELL_WALL) {
+    if (neighborIndex(currentCoordinate, desiredDirection) == CELL_WALL)
+    {
       stopReason = F("exit path is blocked from blind cell");
       navigationTransitionToState(STATE::STOPPED);
       return true;
@@ -497,20 +542,25 @@ static bool tryHandleBlindCellEntry() {
     return true;
   }
 
-  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP) {
-    if (cellAt(currentCoordinate).lines() != 0) {
-      if (neighborIndex(currentCoordinate, currentHeading) < 0) {
+  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::MAP)
+  {
+    if (cellAt(currentCoordinate).lines() != 0)
+    {
+      if (neighborIndex(currentCoordinate, currentHeading) < 0)
+      {
         return false;
       }
 
       Coordinate nextCoordinate = neighborCoordinate(currentCoordinate, currentHeading);
-      if (cellAt(nextCoordinate).lines() != 0) {
+      if (cellAt(nextCoordinate).lines() != 0)
+      {
         return false;
       }
       currentCoordinate = nextCoordinate;
     }
 
-    if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN) {
+    if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN)
+    {
       stopReason = F("end of route at blind cell");
       plannedTurnAction = TURN_ACTION::UNKNOWN;
       navigationTransitionToState(STATE::STOPPED);
@@ -519,7 +569,8 @@ static bool tryHandleBlindCellEntry() {
 
     plannedTurnAction = ROUTE_FOR_STRATEGY_ROUTE[routeIndex];
     DIRECTIONS desiredDirection = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
-    if (neighborIndex(currentCoordinate, desiredDirection) < 0) {
+    if (neighborIndex(currentCoordinate, desiredDirection) < 0)
+    {
       stopReason = F("blind-cell route turn is blocked");
       plannedTurnAction = TURN_ACTION::UNKNOWN;
       navigationTransitionToState(STATE::STOPPED);
@@ -531,8 +582,10 @@ static bool tryHandleBlindCellEntry() {
     return true;
   }
 
-  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::ROUTE) {
-    if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN || ROUTE_FOR_STRATEGY_ROUTE[routeIndex] == TURN_ACTION::AROUND) {
+  if (NAVIGATION_STRATEGY_CHOICE == NAVIGATION_STRATEGY::ROUTE)
+  {
+    if (routeIndex >= ROUTE_FOR_STRATEGY_ROUTE_LEN || ROUTE_FOR_STRATEGY_ROUTE[routeIndex] == TURN_ACTION::AROUND)
+    {
       return false;
     }
     plannedTurnAction = ROUTE_FOR_STRATEGY_ROUTE[routeIndex++];
@@ -566,14 +619,17 @@ static void doExamingRoutine()
     {
       navigationTransitionToState(STATE::FOLLOWING);
       return;
-    } else if (capturedLineFeature == LINE_FEATURE::LINE_END && tryHandleBlindCellEntry()) {
+    }
+    else if (capturedLineFeature == LINE_FEATURE::LINE_END && tryHandleBlindCellEntry())
+    {
       return;
     }
 
     if (isExiting && capturedLineFeature == LINE_FEATURE::LINE_END &&
         currentCoordinate.row == EXIT_CELL_COORDINATE.row &&
         currentCoordinate.col == EXIT_CELL_COORDINATE.col &&
-        currentHeading == EXIT_DIRECTION) {
+        currentHeading == EXIT_DIRECTION)
+    {
       stopReason = F("exit reached");
       navigationTransitionToState(STATE::STOPPED);
       return;
@@ -633,8 +689,10 @@ static void doTurningRoutine()
   float turnedAngleInTurnDirection = currentAngleOffsetFromAnchorDirection * targetAngleSign;
   float targetAngleMagnitude = fabs(targetAngle);
 
-  if (isBlindTurn) {
-    if (turnedAngleInTurnDirection >= targetAngleMagnitude) {
+  if (isBlindTurn)
+  {
+    if (turnedAngleInTurnDirection >= targetAngleMagnitude)
+    {
       currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
       isBlindTurn = false;
       plannedTurnAction = TURN_ACTION::STRAIGHT;
@@ -691,25 +749,31 @@ static void doTurningRoutine()
   driveSetTargetMotorSpeed(-targetAngleSign * TURNING_SPEED_MM_PER_SECOND, targetAngleSign * TURNING_SPEED_MM_PER_SECOND);
 }
 
-static void doBlindTraversalRoutine() {
+static void doBlindTraversalRoutine()
+{
   float traveled = driveGetAverageOdemetry() - blindStartOdometry;
 
   // Safety cutoff in case the robot misses the exit line
-  if (traveled > DISTANCE_BETWEEN_CELL_CENTERS * 1.5f) {
+  if (traveled > DISTANCE_BETWEEN_CELL_CENTERS * 1.5f)
+  {
     stopReason = F("blind traversal exceeded max distance without finding line");
     navigationTransitionToState(STATE::STOPPED);
     return;
   }
 
   // Case 1: Need to turn inside the blind cell -> drive to cell center (~182 mm past LINE_END capture), then turn
-  if (plannedTurnAction != TURN_ACTION::STRAIGHT) {
+  if (plannedTurnAction != TURN_ACTION::STRAIGHT)
+  {
     float distanceToBlindCenter = (DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) + SENSOR_TO_AXEL_LENGTH_MM;
-    if (traveled >= distanceToBlindCenter) {
+    if (traveled >= distanceToBlindCenter)
+    {
       isBlindTurn = true;
       navigationTransitionToState(STATE::TURNING);
       return;
     }
-  } else if (linesensorAnyIsDark()) {
+  }
+  else if (linesensorAnyIsDark())
+  {
     // Case 2: Driving straight through or exiting after a blind turn -> resume line following on contact
     navigationTransitionToState(STATE::FOLLOWING);
     return;

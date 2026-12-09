@@ -109,7 +109,7 @@ static void navigationTransitionToState(STATE state){
     turningLastMovementTimeInMilliSeconds = millis();
     turningLastDebugPrintTimeInMilliSeconds = 0;
     turningStallReported = false;
-    DEBUG_PRINTLN(F("event:turnStart,action:"), turnActionToString(plannedTurnAction), F(",targetDeg:"), turnActionToAngle(plannedTurnAction), F(",heading:"), directionToString(currentHeading), F(",lastFeature:"), lineFeatureToString(lastCapturedLineFeature));
+    DEBUG_PRINTLN(F("event:turnStart,action:"), turnActionToString(plannedTurnAction), F(",targetDeg:"), (int)turnActionToAngle(plannedTurnAction), F(",heading:"), directionToString(currentHeading), F(",lastFeature:"), lineFeatureToString(lastCapturedLineFeature));
     break;
 
   case STATE::APPROACHING:
@@ -117,7 +117,7 @@ static void navigationTransitionToState(STATE state){
     approachingStartAverageOdometry = driveGetAverageOdemetry();
     approachingLastAverageOdometry = approachingStartAverageOdometry;
     approachingLastMovementTimeInMilliSeconds = millis();
-    DEBUG_PRINTLN(F("event:objectDetected,mm:"), ultrasonicGetDistanceMilliMeter());
+    DEBUG_PRINTLN(F("event:objectDetected,mm:"), (int)ultrasonicGetDistanceMilliMeter());
     break;
 
   case STATE::BLIND_TRAVERSAL:
@@ -661,15 +661,15 @@ static void doTurningRoutine()
   {
     turningLastDebugPrintTimeInMilliSeconds = now;
     DEBUG_PRINTLN(F("event:turning,ms:"), now - stateEntryTimeInMilliSeconds,
-                  F(",angle:"), currentAngleOffsetFromAnchorDirection,
-                  F(",minDeg:"), targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES,
-                  F(",maxDeg:"), targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES,
+                  F(",angle:"), (int)currentAngleOffsetFromAnchorDirection,
+                  F(",minDeg:"), (int)(targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES),
+                  F(",maxDeg:"), (int)(targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES),
                   F(",minOk:"), hasPassedMinimumAngle,
                   F(",centerDark:"), linesensorCenterIsDark(),
-                  F(",err:"), linesensorGetError(),
+                  F(",errPct:"), (int)(linesensorGetError() * 100),
                   F(",centered:"), isLineCentered,
-                  F(",dL:"), currentOdometry.leftMotorDistanceMilliMeter - turningStartOdometry.leftMotorDistanceMilliMeter,
-                  F(",dR:"), currentOdometry.rightMotorDistanceMilliMeter - turningStartOdometry.rightMotorDistanceMilliMeter,
+                  F(",dL:"), (int)(currentOdometry.leftMotorDistanceMilliMeter - turningStartOdometry.leftMotorDistanceMilliMeter),
+                  F(",dR:"), (int)(currentOdometry.rightMotorDistanceMilliMeter - turningStartOdometry.rightMotorDistanceMilliMeter),
                   F(",stillMs:"), now - turningLastMovementTimeInMilliSeconds);
   }
 
@@ -760,7 +760,7 @@ static void doApproachingRoutine()
   if (!hasStopped && !waitedTooLong)
     return;
 
-  DEBUG_PRINTLN(F("event:approachDone,mm:"), ultrasonicGetDistanceMilliMeter(), F(",rolledMm:"), averageOdometry - approachingStartAverageOdometry, F(",stopped:"), hasStopped);
+  DEBUG_PRINTLN(F("event:approachDone,mm:"), (int)ultrasonicGetDistanceMilliMeter(), F(",rolledMm:"), (int)(averageOdometry - approachingStartAverageOdometry), F(",stopped:"), hasStopped);
   navigationTransitionToState(STATE::GRABBING);
 }
 

@@ -36,12 +36,6 @@ static_assert(ALIGNING_DISTANCE_MM > 0);
 #define APPROACHING_MAX_WAIT_MILLI_SECONDS 1500 // grab anyway if it hasn't come to rest by then
 static_assert(APPROACHING_LOST_DISTANCE_MM > APPROACHING_START_DISTANCE_MM);
 
-// Wall check: in a cell with a wall ahead, objects are ignored from this far past the cell
-// center (negative = before the center). The wall is 150 mm past the center, so it comes
-// within APPROACHING_START_DISTANCE_MM around the center. Lower it if the wall still gets
-// picked up, raise it if a cylinder in such a cell gets ignored.
-#define WALL_CHECK_FROM_PAST_CELL_CENTER_MM -50.0f
-
 // GRABBING:
 #define CYLINDERS_TO_COLLECT 3 // GRABBING -> shortest-path exit once this many are picked up
 static uint8_t cylindersPickedUp = 0;
@@ -74,6 +68,11 @@ static float targetOdometryWhereAligned = 0.0f;
 // BLIND TRAVERSAL:
 static float blindStartOdometry = 0.0f;
 static bool isBlindTurn = false;
+// A pickup during a blind move: APPROACHING/GRABBING return to BLIND_TRAVERSAL afterwards,
+// and the blind move continues from blindStartOdometry, so the distance already driven
+// (including the roll-out after stopping) still counts toward the turn point.
+static bool approachingFromBlindTraversal = false;
+static bool resumeBlindTraversal = false;
 
 // APPROACHING:
 static float approachingStartAverageOdometry = 0.0f;
@@ -117,7 +116,7 @@ static void navigationTransitionToState(STATE state)
     turningLastMovementTimeInMilliSeconds = millis();
     turningLastDebugPrintTimeInMilliSeconds = 0;
     turningStallReported = false;
-    DEBUG_PRINTLN(F("event:turnStart,action:"), turnActionToString(plannedTurnAction), F(",targetDeg:"), (int)turnActionToAngle(plannedTurnAction), F(",heading:"), directionToString(currentHeading), F(",lastFeature:"), lineFeatureToString(lastCapturedLineFeature));
+    DEBUG_PRINTLN(F("event:turnStart,action:"), turnActionToString(plannedTurnAction), F(",targetDeg:"), turnActionToAngle(plannedTurnAction), F(",heading:"), directionToString(currentHeading), F(",lastFeature:"), lineFeatureToString(lastCapturedLineFeature));
     break;
 
   case STATE::APPROACHING:
@@ -125,12 +124,21 @@ static void navigationTransitionToState(STATE state)
     approachingStartAverageOdometry = driveGetAverageOdemetry();
     approachingLastAverageOdometry = approachingStartAverageOdometry;
     approachingLastMovementTimeInMilliSeconds = millis();
-    DEBUG_PRINTLN(F("event:objectDetected,mm:"), (int)ultrasonicGetDistanceMilliMeter());
+    DEBUG_PRINTLN(F("event:objectDetected,mm:"), ultrasonicGetDistanceMilliMeter());
     break;
 
   case STATE::BLIND_TRAVERSAL:
     linesensorDisarmDetector();
-    blindStartOdometry = driveGetAverageOdemetry();
+    if (resumeBlindTraversal)
+    {
+      // back after a pickup: keep blindStartOdometry so the move continues where it was
+      resumeBlindTraversal = false;
+      DEBUG_PRINTLN(F("event:blindResume,traveledMm:"), (int)(driveGetAverageOdemetry() - blindStartOdometry));
+    }
+    else
+    {
+      blindStartOdometry = driveGetAverageOdemetry();
+    }
     break;
 
   case STATE::GRABBING:
@@ -142,10 +150,10 @@ static void navigationTransitionToState(STATE state)
   case STATE::STOPPED:
     if (stopReason == nullptr)
       stopReason = F("no reason");
-    DEBUG_PRINT(F("event:stop,reason:"), stopReason, F(",row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col, F(",heading:"), directionToString(currentHeading), F(",index:"), routeIndex, F(",routeTurn:"));
-    if (routeIndex < ROUTE_FOR_STRATEGY_ROUTE_LEN)
+    DEBUG_PRINT(F("event:stop,reason:"), stopReason, F(",row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col, F(",heading:"), directionToString(currentHeading), F(",index:"), routeIndex, F(",routeDirection:"));
+    if (routeIndex < ROUTE_FOR_STRATEGY_MAP_LEN)
     {
-      DEBUG_PRINT(turnActionToString(ROUTE_FOR_STRATEGY_ROUTE[routeIndex]));
+      DEBUG_PRINT(directionToString(ROUTE_FOR_STRATEGY_MAP[routeIndex]));
     }
     else
     {
@@ -181,6 +189,8 @@ void navigationStart()
 
   blindStartOdometry = 0.0f;
   isBlindTurn = false;
+  approachingFromBlindTraversal = false;
+  resumeBlindTraversal = false;
 
   stopReason = nullptr;
   lastCapturedLineFeature = LINE_FEATURE::UNKNOWN;
@@ -248,27 +258,11 @@ static bool navigationObjectIsWithin(float distanceMilliMeter)
   return ultrasonicIsObjectInRange() && ultrasonicGetDistanceMilliMeter() < distanceMilliMeter;
 }
 
-// True if the map has a wall on the side of the current cell the robot is facing and the
-// robot is far enough into the cell that the ultrasonic sensor can see that wall.
-// Before that point (just after entering the cell), an object ahead is a cylinder.
-static bool navigationIsFacingWallInCurrentCell()
-{
-  if (currentCoordinate.row >= MAZE_ROWS || currentCoordinate.col >= MAZE_COLS)
-    return false;
-  if (!cellAt(currentCoordinate).hasWall(currentHeading))
-    return false;
-
-  // Distance past the center of the current cell: the capture reference is a cell center,
-  // and each counted cell adds one cell length. Runs from -150 (entering) to +150.
-  float distanceSinceLastCapture = driveGetAverageOdemetry() - averageOdmetryAtLastCapture;
-  float positionPastCellCenter = distanceSinceLastCapture - cellsMovedSinceLastCapture * DISTANCE_BETWEEN_CELL_CENTERS;
-  return positionPastCellCenter > WALL_CHECK_FROM_PAST_CELL_CENTER_MM;
-}
-
 static void doFollowingRoutine()
 {
-  if (!isExiting && !navigationIsFacingWallInCurrentCell() && navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM))
+  if (!isExiting && navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM))
   {
+    approachingFromBlindTraversal = false;
     navigationTransitionToState(STATE::APPROACHING);
     return;
   }
@@ -286,6 +280,13 @@ static void doFollowingRoutine()
   }
 
   navigationFollowLineAtSpeed(FOLLOWING_SPEED_MM_PER_SECOND);
+}
+
+TURN_ACTION getDesiredTurnFromExplorationRoute()
+{
+  DIRECTIONS desiredDirection = ROUTE_FOR_STRATEGY_MAP[routeIndex];
+  TURN_ACTION desiredTurnAction = relativeTurn(currentHeading, desiredDirection);
+  return desiredTurnAction;
 }
 
 static bool lineFeatureAllowsTurnAction(LINE_FEATURE feature, TURN_ACTION turnAction)
@@ -712,15 +713,15 @@ static void doTurningRoutine()
   {
     turningLastDebugPrintTimeInMilliSeconds = now;
     DEBUG_PRINTLN(F("event:turning,ms:"), now - stateEntryTimeInMilliSeconds,
-                  F(",angle:"), (int)currentAngleOffsetFromAnchorDirection,
-                  F(",minDeg:"), (int)(targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES),
-                  F(",maxDeg:"), (int)(targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES),
+                  F(",angle:"), currentAngleOffsetFromAnchorDirection,
+                  F(",minDeg:"), targetAngleMagnitude - TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES,
+                  F(",maxDeg:"), targetAngleMagnitude + TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES,
                   F(",minOk:"), hasPassedMinimumAngle,
                   F(",centerDark:"), linesensorCenterIsDark(),
-                  F(",errPct:"), (int)(linesensorGetError() * 100),
+                  F(",err:"), linesensorGetError(),
                   F(",centered:"), isLineCentered,
-                  F(",dL:"), (int)(currentOdometry.leftMotorDistanceMilliMeter - turningStartOdometry.leftMotorDistanceMilliMeter),
-                  F(",dR:"), (int)(currentOdometry.rightMotorDistanceMilliMeter - turningStartOdometry.rightMotorDistanceMilliMeter),
+                  F(",dL:"), currentOdometry.leftMotorDistanceMilliMeter - turningStartOdometry.leftMotorDistanceMilliMeter,
+                  F(",dR:"), currentOdometry.rightMotorDistanceMilliMeter - turningStartOdometry.rightMotorDistanceMilliMeter,
                   F(",stillMs:"), now - turningLastMovementTimeInMilliSeconds);
   }
 
@@ -761,6 +762,16 @@ static void doBlindTraversalRoutine()
     return;
   }
 
+  // Pickup while driving blind. Only if the map has no wall ahead in this cell,
+  // otherwise the wall itself would come within APPROACHING_START_DISTANCE_MM.
+  if (!isExiting && !cellAt(currentCoordinate).hasWall(currentHeading) &&
+      navigationObjectIsWithin(APPROACHING_START_DISTANCE_MM))
+  {
+    approachingFromBlindTraversal = true;
+    navigationTransitionToState(STATE::APPROACHING);
+    return;
+  }
+
   // Case 1: Need to turn inside the blind cell -> drive to cell center (~182 mm past LINE_END capture), then turn
   if (plannedTurnAction != TURN_ACTION::STRAIGHT)
   {
@@ -798,8 +809,8 @@ static void doApproachingRoutine()
 {
   if (!navigationObjectIsWithin(APPROACHING_LOST_DISTANCE_MM))
   {
-    // object went away, carry on following the line as before
-    navigationTransitionToState(STATE::FOLLOWING);
+    // object went away, carry on with what the robot was doing before
+    navigationReturnAfterPickup();
     return;
   }
 
@@ -817,7 +828,7 @@ static void doApproachingRoutine()
   if (!hasStopped && !waitedTooLong)
     return;
 
-  DEBUG_PRINTLN(F("event:approachDone,mm:"), (int)ultrasonicGetDistanceMilliMeter(), F(",rolledMm:"), (int)(averageOdometry - approachingStartAverageOdometry), F(",stopped:"), hasStopped);
+  DEBUG_PRINTLN(F("event:approachDone,mm:"), ultrasonicGetDistanceMilliMeter(), F(",rolledMm:"), averageOdometry - approachingStartAverageOdometry, F(",stopped:"), hasStopped);
   navigationTransitionToState(STATE::GRABBING);
 }
 

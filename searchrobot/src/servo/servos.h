@@ -21,7 +21,7 @@
 // Time given to each step of grab and lift before the next one starts, by the servo
 // that moved in that step.
 // FS5106B: about 0.18 s per 60 degrees at 4.8 V, so the 125 degree arm move takes ~0.4 s.
-#define SERVO_GRAB_AND_LIFT_ARM_STEP_MILLI_SECONDS 800
+#define SERVO_GRAB_AND_LIFT_ARM_STEP_MILLI_SECONDS 1000
 // The claw only moves 40 degrees (~0.12 s), plus a little time to grip.
 #define SERVO_GRAB_AND_LIFT_CLAW_STEP_MILLI_SECONDS 250
 

@@ -16,6 +16,7 @@
 #define ALIGNING_DISTANCE_MM (SENSOR_TO_AXEL_LENGTH_MM - LINESENSOR_CAPTURE_DISTANCE_PAST_JUNCTION_CENTER_MM)
 static_assert(ALIGNING_DISTANCE_MM > 0);
 #define DISTANCE_BETWEEN_CELL_CENTERS 300.0f
+#define DISTANCE_TO_BLIND_CELL_CENTER_MM ((DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) + SENSOR_TO_AXEL_LENGTH_MM)
 
 #define TURNING_ANGLE_MINIMUM_MARGIN_PRE_TARGET_DEGREES 30.0f
 #define TURNING_ANGLE_MAXIMUM_MARGIN_POST_TARGET_DEGREES 45.0f
@@ -393,6 +394,12 @@ static uint8_t navigationCellsSinceLastCapture()
   return (distanceSinceLastCapture > 0) ? (uint8_t)round(distanceSinceLastCapture / DISTANCE_BETWEEN_CELL_CENTERS) : 0;
 }
 
+static void navigationAnchorCellTrackingAtBlindCenter()
+{
+  averageOdmetryAtLastCapture = driveGetAverageOdemetry() + DISTANCE_TO_BLIND_CELL_CENTER_MM;
+  cellsMovedSinceLastCapture = 0;
+}
+
 static void navigationPrintCell(const __FlashStringHelper *event)
 {
   DEBUG_PRINTLN(F("event:cell,row:"), currentCoordinate.row, F(",col:"), currentCoordinate.col,
@@ -538,6 +545,7 @@ static bool tryHandleBlindCellEntry()
     }
 
     plannedTurnAction = relativeTurn(currentHeading, desiredDirection);
+    navigationAnchorCellTrackingAtBlindCenter();
     navigationTransitionToState(STATE::BLIND_TRAVERSAL);
     return true;
   }
@@ -578,6 +586,7 @@ static bool tryHandleBlindCellEntry()
     }
 
     routeIndex++;
+    navigationAnchorCellTrackingAtBlindCenter();
     navigationTransitionToState(STATE::BLIND_TRAVERSAL);
     return true;
   }
@@ -589,6 +598,7 @@ static bool tryHandleBlindCellEntry()
       return false;
     }
     plannedTurnAction = ROUTE_FOR_STRATEGY_ROUTE[routeIndex++];
+    navigationAnchorCellTrackingAtBlindCenter();
     navigationTransitionToState(STATE::BLIND_TRAVERSAL);
     return true;
   }
@@ -694,6 +704,8 @@ static void doTurningRoutine()
     if (turnedAngleInTurnDirection >= targetAngleMagnitude)
     {
       currentHeading = newHeadingAfterAppliedTurnAction(currentHeading, plannedTurnAction);
+      averageOdmetryAtLastCapture = driveGetAverageOdemetry();
+      cellsMovedSinceLastCapture = 0;
       isBlindTurn = false;
       plannedTurnAction = TURN_ACTION::STRAIGHT;
       navigationTransitionToState(STATE::BLIND_TRAVERSAL);
@@ -764,8 +776,7 @@ static void doBlindTraversalRoutine()
   // Case 1: Need to turn inside the blind cell -> drive to cell center (~182 mm past LINE_END capture), then turn
   if (plannedTurnAction != TURN_ACTION::STRAIGHT)
   {
-    float distanceToBlindCenter = (DISTANCE_BETWEEN_CELL_CENTERS * 0.5f) + SENSOR_TO_AXEL_LENGTH_MM;
-    if (traveled >= distanceToBlindCenter)
+    if (traveled >= DISTANCE_TO_BLIND_CELL_CENTER_MM)
     {
       isBlindTurn = true;
       navigationTransitionToState(STATE::TURNING);
@@ -860,7 +871,8 @@ static void doDefaultRoutine()
 
 void doNavigationRoutine(STATE state)
 {
-  navigationTrackCellOnStraight();
+  if (state != STATE::TURNING || !isBlindTurn)
+    navigationTrackCellOnStraight();
 
   switch (state)
   {

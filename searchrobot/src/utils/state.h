@@ -1,4 +1,5 @@
 #pragma once
+#include <Arduino.h>
 
 enum class STATE{
     FOLLOWING,
@@ -17,5 +18,5 @@ STATE stateGetState();
 
 void stateSetState(STATE newState);
 
-const char* stateToString(STATE state);
+const __FlashStringHelper* stateToString(STATE state);
 

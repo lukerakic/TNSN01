@@ -16,9 +16,6 @@ const DIRECTIONS     EXIT_DIRECTION  = DIRECTIONS::SOUTH;
 static_assert(START_CELL_COORDINATE.row == 6 && START_CELL_COORDINATE.col == 3,
               "Coordinate must be declared as { row, col } for START_CELL_COORDINATE and EXIT_CELL_COORDINATE");
 
-extern const DIRECTIONS ROUTE_FOR_STRATEGY_MAP[];
-const uint16_t ROUTE_FOR_STRATEGY_MAP_LEN = 67;
-
 extern const TURN_ACTION ROUTE_FOR_STRATEGY_ROUTE[];
 extern const uint16_t ROUTE_FOR_STRATEGY_ROUTE_LEN;
 

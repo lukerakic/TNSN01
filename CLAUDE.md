@@ -25,9 +25,9 @@ A student team's autonomous search-and-rescue robot for a 7x7 line maze. Arduino
 - Leonardo: 2560 B RAM, interrupt pins 0, 1, 2, 3, 7. The Servo library takes Timer1, so no motor PWM on 9 or 10.
 - Motors: 2x DFRobot FIT0458 (120:1) via MDD3A. Pins: right fwd 6, right back 5, left fwd 13, left back 11 (see `drive.h`).
 - Encoders: channel A only, RISING, `INPUT_PULLUP`; left pin 3, right pin 7. Direction comes from the commanded direction. 960 counts per rev, wheel 65 mm (≈ 0.21 mm per tick).
-- Line sensor: Pololu QTR-8A, 6 of 8 sensors on A5..A0. `sensorValues[0]` = A5 = rightmost. `readLineBlack` gives 0..5000, center 2500.
+- Line sensor: Pololu QTR-8A, 6 of 8 sensors on A5..A0. `sensorValues[0]` = A5 = rightmost. Read by our own code in `linesensor.cpp` with the same math as the Pololu QTRSensors library (no longer used): `linesensorReadLineBlack` gives 0..5000, center 2500.
 - Ultrasonic SRF05: TRIG 4, ECHO 2. Servos (FS5106B): claw 10, arm 9.
-- Input: three-position lever, pin 8 = navigate, pin 12 = calibrate, middle = idle (polled). Serial commands too (`serial_input.h`): `drive` / `stop`, `exit` to start the shortest exit route from the tracked pose while navigating, servo angles in IDLE.
+- Input: three-position lever, pin 8 = navigate, pin 12 = calibrate, middle = idle (polled). Serial commands too (`serial_input.h`): `drive` / `stop`, `exit` to start the shortest exit route from the tracked pose while navigating, servo angles in IDLE. `SERIAL_INPUT_ENABLED` false compiles the module out (~2.6 KB flash); can be false for runs without USB.
 - Measured: feedforward deadband 12 PWM, slope 0.655 PWM per mm/s (linear 40-160 PWM); v_max ≈ 390 mm/s at 255. Left wheel needs ~25 PWM to start, right ~15.
 - Known issues (TODO 6): encoder noise at high motor current (stopgap: 150 µs glitch filter in the ISRs; odometry trusted up to ~160 PWM), and the line sensor reads darker under motor load (thresholds raised to 850/750).
 - Geometry (`navigation.cpp`): axle length `AXEL_LENGTH_MM` 178 mm, sensor-to-axle `SENSOR_TO_AXEL_LENGTH_MM` 62 mm, so the aligning distance is ≈ 40 mm.
@@ -42,7 +42,7 @@ A student team's autonomous search-and-rescue robot for a 7x7 line maze. Arduino
 
 Modules (`searchrobot/src/`):
 - `drive`: motors, encoders, odometry, per-wheel speed loop. Takes target speeds in mm/s.
-- `sensor/linesensor`: QTR reading, line error and steering signal, evidence rows, junction detector.
+- `sensor/linesensor`: QTR-8A reading and calibration, line error and steering signal, evidence rows, junction detector.
 - `sensor/ultrasonic`: non-blocking distance to whatever is in front (SRF05, averaged), and an obstacle flag with stop/release hysteresis.
 - `servo`: claw and arm servos, and a non-blocking grab-and-lift sequence for picking up a cylinder.
 - `navigation`: the orchestrator. State machine, pose, map and strategy; decides what the other modules should do.
@@ -81,11 +81,12 @@ How they fit together:
 - Printed strings in `F("...")`.
 - All printing goes through `src/utils/debug.h`: messages with `DEBUG_PRINT(...)` / `DEBUG_PRINTLN(...)` (any number of arguments, on with `DEBUG_MESSAGES`), telemetry in `debug.cpp` (on with `DEBUG_TELEMETRY`). No `Serial.print` in other modules. Both flags false for runs without USB.
 - Events are one line `event:<name>,label:value,...`; enums printed by name (`lineFeatureToString`, `turnActionToString`, `directionToString`).
+- `xToString` helpers return `F()` strings and are defined in a .cpp with `__attribute__((noinline))`: with LTO the compiler otherwise copies the switch into every call site, which costs flash.
 - Robot-frame quantities are positive = left (turn angle, line error, steering, higher row bit). Map headings (DIRECTIONS) are clockwise N, E, S, W; convert only with `leftOf` / `rightOf` / `relativeTurn` / `newHeadingAfterAppliedTurnAction`.
 
 ## Testing and debugging
 
 - Telemetry: `src/utils/debug.h` (`DEBUG_TELEMETRY`, `TELEMETRY_PROFILE`, interval 500 ms), `label:value` lines starting with `t:`. Common: loopAvgUs, loopMaxUs, mmPerLoop, rowLagMaxMm, mode, state. Drive profile: ticks, dist, tgt, act, pwm, int.
-- Events (`DEBUG_MESSAGES`): `stop` (on STOPPED: reason, cell, heading, index, route direction, feature, action), `capture` (detector overflow: feature and the evidence rows), `turnStart`, `turning` (every 250 ms), `turnStall`, `objectDetected`, `approachDone`, `cylinder`, `exiting`. Example: `event:stop,reason:end of route,row:6,col:3,heading:WEST,index:5,routeDirection:EAST,feature:LINE_END,action:UNKNOWN`.
+- Events (`DEBUG_MESSAGES`): `stop` (on STOPPED: reason, cell, heading, index, next turn in the route, feature, action), `capture` (detector overflow: feature and the evidence rows), `turnStart`, `turning` (every 250 ms), `turnStall`, `objectDetected`, `approachDone`, `cylinder`, `exiting`. Example: `event:stop,reason:end of route,row:6,col:3,heading:WEST,index:5,routeTurn:LEFT,feature:LINE_END,action:UNKNOWN`.
 - Motor curve: `src/utils/encoder_test.h` (`ENCODER_TEST`). Not included by `searchrobot.ino`; to run it, include it and call `encoderTestHandleLoop()` in `loop()`. Check odometry against a tape measure.
 - Test logs (`*.txt`) are git-ignored.

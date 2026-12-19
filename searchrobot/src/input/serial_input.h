@@ -18,6 +18,8 @@
 // 0..180 is degrees, SERVO_MIN/MAX_PULSE_MICRO_SECONDS is a pulse width in us.
 // Servo commands typed in any other mode are thrown away.
 
+#define SERIAL_INPUT_ENABLED true
+
 void serialInputPrintHelp();
 
 // Call every loop. Reads characters without blocking and runs a command on Enter.

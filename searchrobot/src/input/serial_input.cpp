@@ -4,6 +4,8 @@
 #include "../utils/debug.h"
 #include "../navigation/navigation.h"
 
+#if SERIAL_INPUT_ENABLED
+
 #define SERIAL_INPUT_LINE_LENGTH 24
 
 #define SERIAL_INPUT_SERVO_NUMBER_CLAW 1
@@ -20,6 +22,21 @@ void serialInputPrintHelp(){
   DEBUG_PRINTLN(F("'exit' starts shortest-path exit from the tracked pose while navigating"));
   DEBUG_PRINTLN(F("Servo commands (IDLE mode): <value> for claw, or <1 claw|2 arm> <value>"));
   DEBUG_PRINTLN(F("Value 0..180 = degrees, "), SERVO_MIN_PULSE_MICRO_SECONDS, F(".."), SERVO_MAX_PULSE_MICRO_SECONDS, F(" = pulse in us"));
+}
+
+static const char* serialInputSkipSpaces(const char* text){
+  while (*text == ' ' || *text == '\t') text++;
+  return text;
+}
+
+static const char* serialInputMatchWord(const char* text, const __FlashStringHelper* word){
+  PGM_P wordInFlash = reinterpret_cast<PGM_P>(word);
+  size_t wordLength = strlen_P(wordInFlash);
+  text = serialInputSkipSpaces(text);
+  if (strncasecmp_P(text, wordInFlash, wordLength) != 0) return nullptr;
+  const char* rest = text + wordLength;
+  if (*rest != '\0' && *rest != ' ' && *rest != '\t') return nullptr;
+  return rest;
 }
 
 static void serialInputApplyDriveCommand(){
@@ -44,9 +61,8 @@ static void serialInputApplyStopCommand(){
   }
 }
 
-static void serialInputApplyExitCommand(const char* text){
-  char extra;
-  if (sscanf(text, "%*7s %c", &extra) == 1){
+static void serialInputApplyExitCommand(const char* restAfterWord){
+  if (*serialInputSkipSpaces(restAfterWord) != '\0'){
     DEBUG_PRINTLN(F("Usage: exit"));
     return;
   }
@@ -61,18 +77,21 @@ static void serialInputApplyExitCommand(const char* text){
   }
 }
 
-static void serialInputApplyCommand(char* text){
+static void serialInputApplyCommand(const char* text){
   // Optional servo number first, then the value.
-  long first = 0, second = 0;
-  int count = sscanf(text, "%ld %ld", &first, &second);
-  if (count < 1){
+  char* endOfFirst;
+  long first = strtol(text, &endOfFirst, 10);
+  if (endOfFirst == text){
     DEBUG_PRINTLN(F("Not a number, try e.g. 50 or 2 170"));
     return;
   }
+  char* endOfSecond;
+  long second = strtol(endOfFirst, &endOfSecond, 10);
+  bool hasSecondNumber = endOfSecond != endOfFirst;
 
   int servoNumber = SERIAL_INPUT_SERVO_NUMBER_CLAW;
   long value = first;
-  if (count == 2){
+  if (hasSecondNumber){
     servoNumber = (int)first;
     value = second;
   }
@@ -109,20 +128,18 @@ void doSerialInputRoutine(){
     lineLength = 0;
 
     // Drive commands work in any mode, so 'stop' can stop the robot.
-    char word[8];
-    if (sscanf(line, "%7s", word) == 1){
-      if (strcasecmp(word, "drive") == 0){
-        serialInputApplyDriveCommand();
-        continue;
-      }
-      if (strcasecmp(word, "stop") == 0){
-        serialInputApplyStopCommand();
-        continue;
-      }
-      if (strcasecmp(word, "exit") == 0){
-        serialInputApplyExitCommand(line);
-        continue;
-      }
+    if (serialInputMatchWord(line, F("drive"))){
+      serialInputApplyDriveCommand();
+      continue;
+    }
+    if (serialInputMatchWord(line, F("stop"))){
+      serialInputApplyStopCommand();
+      continue;
+    }
+    const char* restAfterExit = serialInputMatchWord(line, F("exit"));
+    if (restAfterExit){
+      serialInputApplyExitCommand(restAfterExit);
+      continue;
     }
 
     if (userInputGetState() != MODE::IDLE){
@@ -132,3 +149,10 @@ void doSerialInputRoutine(){
     serialInputApplyCommand(line);
   }
 }
+
+#else
+
+void serialInputPrintHelp(){}
+void doSerialInputRoutine(){}
+
+#endif
